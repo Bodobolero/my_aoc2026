@@ -1,0 +1,4 @@
+/target
+
+# Echte AoC-Inputs niemals ins Git hochladen
+/inputs/day*.txt
