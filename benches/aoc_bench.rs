@@ -1,5 +1,6 @@
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
 use advent_of_code::days;
+use criterion::{criterion_group, criterion_main, Criterion};
+use std::hint::black_box;
 
 fn bench_day01(c: &mut Criterion) {
     let mut group = c.benchmark_group("Day 01");
@@ -169,5 +170,19 @@ fn bench_day12(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_day01, bench_day02, bench_day03, bench_day04, bench_day05, bench_day06, bench_day07, bench_day08, bench_day09, bench_day10, bench_day11, bench_day12);
+criterion_group!(
+    benches,
+    bench_day01,
+    bench_day02,
+    bench_day03,
+    bench_day04,
+    bench_day05,
+    bench_day06,
+    bench_day07,
+    bench_day08,
+    bench_day09,
+    bench_day10,
+    bench_day11,
+    bench_day12
+);
 criterion_main!(benches);

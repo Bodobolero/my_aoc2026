@@ -164,4 +164,4 @@ git add .
 git commit -m "Initial commit: Komplettes 12-Tage-Boilerplate im präzisen Lib/Bin-Layout"
 
 echo "✅ Fertig! Das Projekt wurde für alle 12 Tage aufgesetzt."
-cargo check"
+cargo check
