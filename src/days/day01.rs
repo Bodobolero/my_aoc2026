@@ -1,3 +1,5 @@
+use itertools::Itertools;
+
 pub const INPUT: &str = include_str!("../../inputs/day01.txt");
 pub const EXAMPLE: &str = include_str!("../../inputs/day01_example.txt");
 
@@ -23,19 +25,23 @@ pub fn run(mode: Option<&str>) {
 
 pub fn part1(input: &str) -> usize {
     let counts = count_occurrences(input);
-    select::<3>(&counts, |candidate, best| candidate > best)
+    counts
         .iter()
-        .flatten()
-        .map(|&(value, _)| value)
+        .enumerate()
+        .filter(|&(_, &count)| count > 0)
+        .k_largest_by_key(3, |&(_, &count)| count)
+        .map(|(value, _)| value)
         .product()
 }
 
 pub fn part2(input: &str) -> usize {
     let counts = count_occurrences(input);
-    select::<3>(&counts, |candidate, best| candidate < best)
+    counts
         .iter()
-        .flatten()
-        .map(|&(value, _)| value)
+        .enumerate()
+        .filter(|&(_, &count)| count > 0)
+        .k_smallest_by_key(3, |&(_, &count)| count)
+        .map(|(value, _)| value)
         .product()
 }
 
@@ -63,26 +69,4 @@ fn count_occurrences(input: &str) -> [u16; 1000] {
         counts[value] += 1;
     }
     counts
-}
-
-/// Single pass over the counts, keeping the K best `(value, count)` pairs.
-/// `is_better(candidate, best)` decides the ordering. Values with count 0 are skipped.
-/// Slots that were never filled stay `None`.
-fn select<const K: usize>(
-    counts: &[u16; 1000],
-    is_better: impl Fn(u16, u16) -> bool,
-) -> [Option<(usize, u16)>; K] {
-    counts
-        .iter()
-        .enumerate()
-        .filter(|&(_, &count)| count > 0)
-        .fold([None; K], |mut best, (value, &count)| {
-            let slot = (0..K).find(|&j| best[j].is_none_or(|(_, c)| is_better(count, c)));
-            if let Some(j) = slot {
-                // shift everything from slot j one place to the right, dropping the last entry
-                best[j..].rotate_right(1);
-                best[j] = Some((value, count));
-            }
-            best
-        })
 }
