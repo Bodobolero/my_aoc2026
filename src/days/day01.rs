@@ -44,15 +44,22 @@ pub fn part2(input: &str) -> usize {
 fn count_occurrences(input: &str) -> [u16; 1000] {
     let mut counts = [0u16; 1000];
     let mut value = 0usize;
+    let mut in_number = false;
     for &b in input.as_bytes() {
-        if b == b'\n' {
-            counts[value] += 1;
-            value = 0;
-        } else {
-            value = value * 10 + (b - b'0') as usize;
+        match b {
+            b'0'..=b'9' => {
+                value = value * 10 + (b - b'0') as usize;
+                in_number = true;
+            }
+            _ if in_number => {
+                counts[value] += 1;
+                value = 0;
+                in_number = false;
+            }
+            _ => {}
         }
     }
-    if input.as_bytes().last().is_some_and(|&b| b != b'\n') {
+    if in_number {
         counts[value] += 1;
     }
     counts
