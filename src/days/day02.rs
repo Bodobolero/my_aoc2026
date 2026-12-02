@@ -73,7 +73,6 @@ pub fn part2(input: &str) -> usize {
         let wp = byte_to_waypoint(*byte);
         occurrences[wp as usize] += 1;
     }
-    println!("{:?}", occurrences);
     let mut state = 0usize;
 
     let states = [
