@@ -21,88 +21,75 @@ pub fn run(mode: Option<&str>) {
     }
 }
 
-#[derive(Clone, Copy)]
-pub enum Waypoint {
-    Red = 0,
-    Orange = 1,
-    Yellow = 2,
-    Green = 3,
-    Blue = 4,
-    Violet = 5,
+/// Marks bytes that are not a colour letter.
+const INVALID: u8 = u8::MAX;
+
+/// Maps every byte to its colour index (r=0, o=1, y=2, g=3, b=4, v=5).
+/// Built at compile time, so the hot loop is a single table load with no branching.
+const COLOUR_INDEX: [u8; 256] = {
+    let mut table = [INVALID; 256];
+    table[b'r' as usize] = 0;
+    table[b'o' as usize] = 1;
+    table[b'y' as usize] = 2;
+    table[b'g' as usize] = 3;
+    table[b'b' as usize] = 4;
+    table[b'v' as usize] = 5;
+    table
+};
+
+#[inline]
+fn colour_of(b: u8) -> usize {
+    let index = COLOUR_INDEX[b as usize];
+    assert!(index != INVALID, "invalid instruction");
+    index as usize
 }
 
-fn byte_to_waypoint(b: u8) -> Waypoint {
-    match b {
-        b'r' => Waypoint::Red,
-        b'o' => Waypoint::Orange,
-        b'y' => Waypoint::Yellow,
-        b'g' => Waypoint::Green,
-        b'b' => Waypoint::Blue,
-        b'v' => Waypoint::Violet,
-        _ => panic!("invalid instruction"),
-    }
+/// Distance from colour `from` to the next waypoint of colour `to`.
+/// Going to the same colour means a full lap of 6.
+#[inline]
+fn distance(from: usize, to: usize) -> usize {
+    (to + 5 - from) % 6 + 1
 }
 
 pub fn part1(input: &str) -> i64 {
-    // state machine is two dimensional array, if you are at position i and your target is position j then you go
-    // x steps
-    let states = [
-        [6, 1, 2, 3, 4, 5],
-        [5, 6, 1, 2, 3, 4],
-        [4, 5, 6, 1, 2, 3],
-        [3, 4, 5, 6, 1, 2],
-        [2, 3, 4, 5, 6, 1],
-        [1, 2, 3, 4, 5, 6],
-    ];
-
-    let mut distance = 0;
-    let mut state = Waypoint::Red;
-    for byte in input.as_bytes().iter() {
-        let nextstate = byte_to_waypoint(*byte);
-        distance += states[state as usize][nextstate as usize];
-        state = nextstate;
+    let mut total = 0;
+    let mut state = 0; // robot starts at red
+    for &b in input.as_bytes() {
+        let next = colour_of(b);
+        total += distance(state, next) as i64;
+        state = next;
     }
-    distance
+    total
 }
 
 pub fn part2(input: &str) -> usize {
-    let mut distance = 0;
-    // count waypoints per color
-    let mut occurrences = [0usize; 6];
-    for byte in input.as_bytes().iter() {
-        let wp = byte_to_waypoint(*byte);
-        occurrences[wp as usize] += 1;
+    // count waypoints per colour
+    let mut counts = [0usize; 6];
+    for &b in input.as_bytes() {
+        counts[colour_of(b)] += 1;
     }
-    let mut state = 0usize;
 
-    let states = [
-        [6, 1, 2, 3, 4, 5],
-        [5, 6, 1, 2, 3, 4],
-        [4, 5, 6, 1, 2, 3],
-        [3, 4, 5, 6, 1, 2],
-        [2, 3, 4, 5, 6, 1],
-        [1, 2, 3, 4, 5, 6],
-    ];
+    let mut remaining = input.len();
+    let mut total = 0;
+    let mut state = 0; // robot starts at red
 
-    // until all colors are empty
-    loop {
-        if occurrences.iter().sum::<usize>() == 0 {
-            break;
+    while remaining > 0 {
+        // The furthest colour from `state` is the one just before it, walking backwards.
+        // Starting at `state` itself covers the "same colour" case (distance 6).
+        let mut next = state;
+        while counts[next] == 0 {
+            next = (next + 5) % 6;
         }
-        let mut new_state = state as i32;
-        while occurrences[new_state as usize] == 0 {
-            new_state -= 1;
-            if new_state < 0 {
-                new_state = 5;
-            }
-        }
-        distance += states[state][new_state as usize];
-        state = new_state as usize;
-        occurrences[state] -= 1;
-        // multiply distance times count and add to distance
-        distance += occurrences[state] * 6;
-        // set color count to 0
-        occurrences[state] = 0;
+
+        // Use one instruction of this colour to move here...
+        total += distance(state, next);
+        counts[next] -= 1;
+        // ...then every remaining instruction of this colour is a repeat, worth 6 each.
+        total += counts[next] * 6;
+        remaining -= counts[next] + 1;
+        counts[next] = 0;
+
+        state = next;
     }
-    distance
+    total
 }
