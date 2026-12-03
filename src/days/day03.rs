@@ -21,40 +21,52 @@ pub fn run(mode: Option<&str>) {
     }
 }
 
-use bitvec::prelude::*;
-const MATRIXSIZE: usize = 141;
-type Bits142 = BitArr!(for MATRIXSIZE);
+// one input line as three u64 words (141 columns fit in 192 bits)
+type Row = [u64; 3];
+
+// shift a row right by d bits: bit c of the result is bit c + d of the input
+fn shr(row: Row, d: usize) -> Row {
+    let (words, bits) = (d / 64, d % 64);
+    let mut out = [0u64; 3];
+    for k in 0..3 {
+        let src = k + words;
+        if src < 3 {
+            out[k] = row[src] >> bits;
+            if bits != 0 && src + 1 < 3 {
+                out[k] |= row[src + 1] << (64 - bits);
+            }
+        }
+    }
+    out
+}
 
 pub fn part1(input: &str) -> usize {
-    // we represent each input line as a bit vector
-    let vectors: Vec<Bits142> = input
+    let rows: Vec<Row> = input
         .lines()
         .map(|line| {
-            let mut bitvec: Bits142 = BitArray::ZERO;
-            for (i, byte) in line.as_bytes().iter().enumerate() {
+            let mut row: Row = [0; 3];
+            for (c, byte) in line.as_bytes().iter().enumerate() {
                 if *byte == b'#' {
-                    bitvec.set(i, true);
+                    row[c / 64] |= 1u64 << (c % 64);
                 }
             }
-            bitvec
+            row
         })
         .collect();
-    // for each pair of lines we can now logical AND the bitvectors
-    // if the bit count n in the result is >= 2 we have 1, 2, ... n-1 rectangles for this line pair
-    // and we need to determine which ones actually are squares
+    // for rows i and j = i + d, a bit c in both rows and c + d in both rows is one square
+    // the count is popcount(A & (A >> d)) where A = row_i & row_j
     let mut rectangles = 0usize;
-    for i in 0..vectors.len() - 1 {
-        for j in i + 1..vectors.len() {
-            let rectlength = j - i;
-            let overlaps: Vec<usize> = (vectors[i] & vectors[j]).iter_ones().collect();
-            if !overlaps.is_empty() {
-                for k in 0..overlaps.len() - 1 {
-                    for l in k + 1..overlaps.len() {
-                        if overlaps[l] - overlaps[k] == rectlength {
-                            rectangles += 1;
-                        }
-                    }
-                }
+    for i in 0..rows.len() {
+        for j in i + 1..rows.len() {
+            let d = j - i;
+            let a: Row = [
+                rows[i][0] & rows[j][0],
+                rows[i][1] & rows[j][1],
+                rows[i][2] & rows[j][2],
+            ];
+            let shifted = shr(a, d);
+            for k in 0..3 {
+                rectangles += (a[k] & shifted[k]).count_ones() as usize;
             }
         }
     }
