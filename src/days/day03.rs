@@ -64,46 +64,41 @@ pub fn part1(input: &str) -> usize {
 const CARD: usize = 141;
 pub fn part2(input: &str) -> usize {
     let mut matrix = [[false; CARD]; CARD];
+    // tree coordinates in row-major order, so for i < j we have r2 >= r1
+    let mut trees: Vec<(usize, usize)> = Vec::new();
     for (linenr, line) in input.lines().enumerate() {
         for (i, byte) in line.as_bytes().iter().enumerate() {
             if *byte == b'#' {
                 matrix[linenr][i] = true;
+                trees.push((linenr, i));
             }
         }
     }
+    // bounds-safe membership test for the two far corners
+    let is_tree = |r: usize, c: usize| {
+        matrix
+            .get(r)
+            .and_then(|row| row.get(c))
+            .copied()
+            .unwrap_or(false)
+    };
     let mut rectangles = 0usize;
-    for line in 0..CARD - 1 {
-        for col in 0..CARD - 1 {
-            if matrix[line][col] {
-                // first corner of candidate
-                for line2 in line..CARD {
-                    for col2 in col + 1..CARD {
-                        if matrix[line2][col2] {
-                            // second corner of candidate
-                            let xdist = col2 - col;
-                            let ydist = line2 - line;
-                            let line3 = line2 + xdist;
-                            if line3 < CARD && col2 >= ydist {
-                                let col3 = col2 - ydist;
-                                if matrix[line3][col3] {
-                                    // corner 3 of candidate
-                                    if line3 > ydist {
-                                        let line4 = line3 - ydist;
-                                        if col3 >= xdist {
-                                            let col4 = col3 - xdist;
-                                            if matrix[line4][col4] {
-                                                // println!("Found square with corner1({},{}) corner2({},{}) corner3({},{}) corner4({},{})",
-                                                // line, col, line2, col2,line3, col3,line3,col4);
-                                                // corner 4 of candidate
-                                                rectangles += 1;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+    for (i, &(r1, c1)) in trees.iter().enumerate() {
+        for &(r2, c2) in &trees[i + 1..] {
+            // edge p1 -> p2 must point strictly right: dc > 0, dr >= 0
+            let Some(dc) = c2.checked_sub(c1).filter(|&d| d > 0) else {
+                continue;
+            };
+            let dr = r2 - r1;
+            // rotated edge (dc, -dr): p3 = p2 + (dc, -dr), p4 = p1 + (dc, -dr)
+            let Some(c3) = c2.checked_sub(dr) else {
+                continue;
+            };
+            let Some(c4) = c1.checked_sub(dr) else {
+                continue;
+            };
+            if is_tree(r2 + dc, c3) && is_tree(r1 + dc, c4) {
+                rectangles += 1;
             }
         }
     }
