@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+bitvec = "1.1.1"
 itertools = "0.15"
 
 [dev-dependencies]
