@@ -22,14 +22,33 @@ pub fn run(mode: Option<&str>) {
 }
 
 fn test_pattern(barcode: &[u8], pattern: &[u8]) -> bool {
-    println!(
-        "testing pattern '{}' for barcode '{}'",
-        std::str::from_utf8(pattern).unwrap(),
-        std::str::from_utf8(barcode).unwrap()
-    );
+    // println!(
+    //     "testing pattern '{}' for barcode '{}'",
+    //     std::str::from_utf8(pattern).unwrap(),
+    //     std::str::from_utf8(barcode).unwrap()
+    // );
     let mut idx_pattern = 0;
     for b in barcode {
         if *b != b'?' && *b != pattern[idx_pattern] {
+            return false;
+        }
+        idx_pattern += 1;
+        idx_pattern %= pattern.len();
+        // println!("idx_pattern {}", idx_pattern);
+    }
+    // println!("!!!match!!!");
+    true
+}
+
+fn test_pattern_with_placeholders(barcode: &[u8], pattern: &[u8]) -> bool {
+    // println!(
+    //     "testing pattern '{}' for barcode '{}'",
+    //     std::str::from_utf8(pattern).unwrap(),
+    //     std::str::from_utf8(barcode).unwrap()
+    // );
+    let mut idx_pattern = 0;
+    for b in barcode {
+        if *b != b'?' && pattern[idx_pattern] != b'?' && *b != pattern[idx_pattern] {
             return false;
         }
         idx_pattern += 1;
@@ -96,15 +115,47 @@ pub fn part1(input: &str) -> usize {
         .sum()
 }
 
+fn determine_minimum_pattern_length(barcode: &[u8], minlength: &mut usize) -> usize {
+    let mut length = *minlength;
+    loop {
+        if test_pattern_with_placeholders(barcode, &barcode[0..length]) {
+            return length;
+        }
+        length += 1;
+    }
+}
+
 pub fn part2(input: &str) -> usize {
+    // brute force doesnt work for even for example pattern rro???g?g?????r???????g???yy?v?o???vb?g???y??v?or????r?o????????r??v?r
+    // it has 44 ? with 6 different candidates (6^44) and we need to search until we have tried 6^10 possibilities
     let barcode: Vec<u8> = input
         .as_bytes()
         .iter()
         .filter(|c| **c != b'\n')
         .copied()
         .collect();
-    instruction_cost(&barcode)
+    let mut min_length = 1usize;
+    min_length = determine_minimum_pattern_length(&barcode, &mut min_length);
+    loop {
+        let mut pattern = barcode[0..min_length].to_vec();
+        while let Some(pos) = pattern[0..min_length].iter().position(|c| *c == b'?') {
+            for c in *b"roygbv" {
+                pattern[pos] = c;
+                if test_pattern_with_placeholders(&barcode, &pattern) {
+                    break;
+                }
+            }
+        }
+        if test_pattern(&barcode, &pattern) {
+            return min_length;
+        }
+        min_length += 1;
+        min_length = determine_minimum_pattern_length(&barcode, &mut min_length);
+    }
 }
+
+// rro???g?g?????r???????g???yy?v?o???vb?g???y??v?or????r?o????????r??v?r
+// rro???g?g?????r?rro???g?g?????r?rro???g?g?????r?rro???g?g?????r?rro???g?g?????r?
 
 //Alternative for part 1
 // idea: for each line
