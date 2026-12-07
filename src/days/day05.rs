@@ -1,8 +1,7 @@
-use regex::Regex;
-use std::sync::LazyLock;
+use std::collections::HashSet;
+
 pub const INPUT: &str = include_str!("../../inputs/day05.txt");
 pub const EXAMPLE: &str = include_str!("../../inputs/day05_example.txt");
-use std::collections::HashSet;
 
 pub fn run(mode: Option<&str>) {
     match mode {
@@ -23,6 +22,7 @@ pub fn run(mode: Option<&str>) {
         }
     }
 }
+
 #[derive(Debug)]
 pub enum Command {
     AppendDigit { digit: u64 },
@@ -32,15 +32,6 @@ pub enum Command {
     Octalize,
     TruncateDigit,
 }
-
-const PATTERNS: &[&str] = &[
-    r"\[(?<digit>\d)\]",           // append
-    r"\[\*(?<number>\d+)\]",       // multiply
-    r"\[/(?<number>\d+)\]",        // divide
-    r"\[(?<from>\d)->(?<to>\d)\]", // replace
-    r"\[oct\]",                    // octalize
-    r"\[bksp\]",                   // truncate
-];
 
 fn replace_digit_u64(mut n: u64, from: u64, to: u64) -> Option<u64> {
     if n == 0 {
@@ -106,92 +97,65 @@ pub fn apply_command(old: u64, command: &Command) -> u64 {
     }
 }
 
+/// Parses one bracketed token such as `[7]`, `[*9]`, `[/2]`, `[1->9]`, `[oct]`, `[bksp]`.
+fn parse_command(token: &str) -> Option<Command> {
+    let body = token.strip_prefix('[')?.strip_suffix(']')?;
+    match body {
+        "oct" => Some(Command::Octalize),
+        "bksp" => Some(Command::TruncateDigit),
+        _ => {
+            if let Some(n) = body.strip_prefix('*') {
+                Some(Command::Multiply { number: n.parse().ok()? })
+            } else if let Some(n) = body.strip_prefix('/') {
+                Some(Command::Divide { number: n.parse().ok()? })
+            } else if let Some((from, to)) = body.split_once("->") {
+                Some(Command::Replace {
+                    from: from.parse().ok()?,
+                    to: to.parse().ok()?,
+                })
+            } else if let [d @ b'0'..=b'9'] = body.as_bytes() {
+                Some(Command::AppendDigit {
+                    digit: u64::from(d - b'0'),
+                })
+            } else {
+                None
+            }
+        }
+    }
+}
+
 pub fn parse_commands(input: &str) -> Vec<Command> {
-    static COMMAND_RES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
-        PATTERNS
-            .iter()
-            .map(|p| Regex::new(p).expect("Invalid individual Regex"))
-            .collect()
-    });
     input
         .split_whitespace()
-        .map(|cmd_str| {
-            if let Some(caps) = COMMAND_RES[0].captures(cmd_str) {
-                return Command::AppendDigit {
-                    digit: caps.name("digit").unwrap().as_str().parse().unwrap(),
-                };
-            }
-            if let Some(caps) = COMMAND_RES[1].captures(cmd_str) {
-                return Command::Multiply {
-                    number: caps.name("number").unwrap().as_str().parse().unwrap(),
-                };
-            }
-            if let Some(caps) = COMMAND_RES[2].captures(cmd_str) {
-                return Command::Divide {
-                    number: caps.name("number").unwrap().as_str().parse().unwrap(),
-                };
-            }
-            if let Some(caps) = COMMAND_RES[3].captures(cmd_str) {
-                return Command::Replace {
-                    from: caps.name("from").unwrap().as_str().parse().unwrap(),
-                    to: caps.name("to").unwrap().as_str().parse().unwrap(),
-                };
-            }
-            if COMMAND_RES[4].is_match(cmd_str) {
-                return Command::Octalize;
-            }
-            if COMMAND_RES[5].is_match(cmd_str) {
-                return Command::TruncateDigit;
-            }
-            panic!("invalid patterns or invalid input");
-        })
-        .collect::<Vec<Command>>()
+        .map(|token| parse_command(token).unwrap_or_else(|| panic!("invalid token: {token}")))
+        .collect()
 }
 
-pub fn part1(input: &str) -> u64 {
-    let commands = parse_commands(input);
-    let mut unique_numbers: HashSet<u64> = HashSet::from([0]);
-    for _ in 0..3 {
-        let mut new_set: HashSet<u64> = HashSet::new();
-        for num in unique_numbers.iter() {
-            for cmd in &commands {
-                new_set.insert(apply_command(*num, cmd));
-            }
-        }
-        unique_numbers.extend(new_set);
-    }
-    // determine numbers reachable with 1 button press
-    // then for those numbers with 1 button press continue pressing every possible second button and add those to a second set
-    // then for the union of the first two sets press third button and add those reachable to the third set
-    // then combine all sets
-    // then compute the sum
-    unique_numbers.iter().sum()
-}
+/// Sums every value reachable from 0 within `max_presses` button presses,
+/// discarding values `>= bound`. Breadth-first: each value is expanded once.
+fn reachable_sum(commands: &[Command], bound: u64, max_presses: usize) -> u64 {
+    let mut seen = HashSet::from([0]);
+    let mut frontier = vec![0];
 
-pub fn part2(input: &str) -> u64 {
-    let commands = parse_commands(input);
-    let mut unique_numbers: HashSet<u64> = HashSet::from([0]);
-    loop {
-        let mut found_one = false;
-        let mut new_set: HashSet<u64> = HashSet::new();
-        for num in unique_numbers.iter() {
-            for cmd in &commands {
-                let candidate = apply_command(*num, cmd);
-                if candidate < 10000 && !unique_numbers.contains(&candidate) {
-                    found_one = true;
-                    new_set.insert(candidate);
-                }
-            }
-        }
-        unique_numbers.extend(new_set);
-        if !found_one {
+    for _ in 0..max_presses {
+        frontier = frontier
+            .iter()
+            .flat_map(|&n| commands.iter().map(move |cmd| apply_command(n, cmd)))
+            .filter(|&n| n < bound && seen.insert(n))
+            .collect();
+
+        if frontier.is_empty() {
             break;
         }
     }
-    // determine numbers reachable with 1 button press
-    // then for those numbers with 1 button press continue pressing every possible second button and add those to a second set
-    // then for the union of the first two sets press third button and add those reachable to the third set
-    // then combine all sets
-    // then compute the sum
-    unique_numbers.iter().sum()
+
+    seen.iter().sum()
+}
+
+pub fn part1(input: &str) -> u64 {
+    reachable_sum(&parse_commands(input), u64::MAX, 3)
+}
+
+pub fn part2(input: &str) -> u64 {
+    reachable_sum(&parse_commands(input), 10_000, usize::MAX)
 }
