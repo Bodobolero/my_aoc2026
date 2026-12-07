@@ -6,7 +6,6 @@ edition = "2021"
 [dependencies]
 bitvec = "1.1.1"
 itertools = "0.15"
-regex = "1.13.2"
 
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }

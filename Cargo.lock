@@ -9,7 +9,6 @@ dependencies = [
  "bitvec",
  "criterion",
  "itertools 0.15.0",
- "regex",
 ]
 
 [[package]]

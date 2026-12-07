@@ -1,3 +1,4 @@
+use bitvec::vec::BitVec;
 use std::collections::HashSet;
 
 pub const INPUT: &str = include_str!("../../inputs/day05.txt");
@@ -156,6 +157,23 @@ pub fn part1(input: &str) -> u64 {
     reachable_sum(&parse_commands(input), u64::MAX, 3)
 }
 
+/// Same search as `reachable_sum` for a known bound, using one bit per value.
+fn reachable_sum_bitset(commands: &[Command], bound: usize) -> u64 {
+    let mut seen: BitVec = BitVec::repeat(false, bound);
+    seen.set(0, true);
+    let mut frontier = vec![0];
+
+    while !frontier.is_empty() {
+        frontier = frontier
+            .iter()
+            .flat_map(|&n| commands.iter().map(move |cmd| apply_command(n, cmd)))
+            .filter(|&n| (n as usize) < bound && !seen.replace(n as usize, true))
+            .collect();
+    }
+
+    seen.iter_ones().map(|i| i as u64).sum()
+}
+
 pub fn part2(input: &str) -> u64 {
-    reachable_sum(&parse_commands(input), 10_000, usize::MAX)
+    reachable_sum_bitset(&parse_commands(input), 10_000)
 }
