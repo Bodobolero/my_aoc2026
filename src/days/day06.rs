@@ -411,7 +411,8 @@ pub fn part2(input: &str) -> (usize, usize) {
         // println!("rotate 90 CW");
         for i in 0..4 {
             std::mem::swap(&mut current[i].0, &mut current[i].1);
-            current[i].1 = grid_size as i32 - 1 - current[i].1;
+            // current[i].1 = grid_size as i32 - 1 - current[i].1;
+            current[i].1 *= -1;
         }
     }
     (0, 0)
