@@ -261,25 +261,25 @@ pub fn translate_and_test(
     wanted_positions: &[(i32, i32)],
 ) -> Option<(usize, usize)> {
     // translate
-    println!("current: {:?}, wanted: {:?}", current, wanted_positions);
+    // println!("current: {:?}, wanted: {:?}", current, wanted_positions);
     let x = wanted_positions[0].0 - current[0].0;
     let y = wanted_positions[0].1 - current[0].1;
-    println!("translate&test x: {} y: {}", x, y);
+    // println!("translate&test x: {} y: {}", x, y);
     for i in 1..3 {
         if current[i].0 + x != wanted_positions[i].0 {
-            println!(
-                "Fail: i {i}, current: {}, wanted: {}",
-                current[i].0 + x,
-                wanted_positions[i].0
-            );
+            // println!(
+            //     "Fail: i {i}, current: {}, wanted: {}",
+            //     current[i].0 + x,
+            //     wanted_positions[i].0
+            // );
             return None;
         }
         if current[i].1 + y != wanted_positions[i].1 {
-            println!(
-                "Fail: i {i}, current: {}, wanted: {}",
-                current[i].1 + y,
-                wanted_positions[i].1
-            );
+            // println!(
+            //     "Fail: i {i}, current: {}, wanted: {}",
+            //     current[i].1 + y,
+            //     wanted_positions[i].1
+            // );
             return None;
         }
     }
@@ -389,17 +389,17 @@ pub fn part2(input: &str) -> (usize, usize) {
             break;
         }
     }
-    println! {"{:?}",grid};
-    println! {"{:?}",found_positions};
+    // println! {"{:?}",grid};
+    // println! {"{:?}",found_positions};
     // rotate and flip and translate until first 3 points match, then give out 4th point
     let mut current = found_positions;
     for _ in 0..4 {
-        println!("unflipped");
+        // println!("unflipped");
         if let Some(x) = translate_and_test(&current, &wanted_positions) {
             return x;
         }
         // mirror at y-Axis (horizontal flip)
-        println!("flipped");
+        // println!("flipped");
         let mut mirror = current;
         for i in 0..4 {
             mirror[i].0 *= -1;
@@ -408,7 +408,7 @@ pub fn part2(input: &str) -> (usize, usize) {
             return x;
         }
         // rotate counter clockwise
-        println!("rotate 90 CW");
+        // println!("rotate 90 CW");
         for i in 0..4 {
             std::mem::swap(&mut current[i].0, &mut current[i].1);
             current[i].1 = grid_size as i32 - 1 - current[i].1;
