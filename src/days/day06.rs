@@ -330,9 +330,9 @@ pub fn part2(input: &str) -> (usize, usize) {
     }
     let grid_size = vertices.len().isqrt();
     let mut grid = vec![vec![0u32; grid_size]; grid_size];
-    let mut searched_ids = [1, 2, 3, 2026];
+    let searched_ids = [1, 2, 3, 2026];
     let mut found_positions = [(0i32, 0i32), (0i32, 0i32), (0i32, 0i32), (0i32, 0i32)];
-    let mut wanted_positions: [(i32, i32); 3] = [(47, 30), (29, 59), (56, 35)];
+    let wanted_positions: [(i32, i32); 3] = [(47, 30), (29, 59), (56, 35)];
 
     for (id, edge_indices) in &vertices {
         if edge_indices.len() == 2 {
