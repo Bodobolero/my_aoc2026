@@ -11,17 +11,17 @@ pub fn run(mode: Option<&str>) {
         Some("example") => {
             println!("--- Day 06 (Example) ---");
             println!("Part 1: {}", part1(EXAMPLE));
-            println!("Part 2: {}", part2(EXAMPLE));
+            println!("Part 2: {:?}", part2(EXAMPLE));
         }
         Some("input") => {
             println!("--- Day 06 (Echter Input) ---");
             println!("Part 1: {}", part1(INPUT));
-            println!("Part 2: {}", part2(INPUT));
+            println!("Part 2: {:?}", part2(INPUT));
         }
         _ => {
             println!("--- Day 06 ---");
             println!("Part 1 Answer: {}", part1(INPUT));
-            println!("Part 2 Answer: {}\n", part2(INPUT));
+            println!("Part 2 Answer: {:?}\n", part2(INPUT));
         }
     }
 }
@@ -198,11 +198,7 @@ pub fn part1(input: &str) -> u32 {
             vertices.entry(target).or_default().push(index);
         }
     }
-    // println!(
-    //     "Found {} vertices and {} edges",
-    //     vertices.len(),
-    //     edges.len()
-    // );
+    // println!("Found {} vertices: {:?}", vertices.len(), vertices.keys(),);
     // matrix of right angles (pairs of edges that enclose a rectangle already seen)
     let mut right_angles: Vec<BitVec> = vec![BitVec::repeat(false, edges.len()); edges.len()];
     let mut edge_candidates = VecDeque::from([0usize]);
@@ -260,9 +256,163 @@ pub fn part1(input: &str) -> u32 {
     0
 }
 
-pub fn part2(input: &str) -> i64 {
-    input
-        .lines()
-        .map(|line| line.parse::<i64>().unwrap_or(0) * 2)
-        .sum()
+pub fn translate_and_test(
+    current: &[(i32, i32)],
+    wanted_positions: &[(i32, i32)],
+) -> Option<(usize, usize)> {
+    // translate
+    println!("current: {:?}, wanted: {:?}", current, wanted_positions);
+    let x = wanted_positions[0].0 - current[0].0;
+    let y = wanted_positions[0].1 - current[0].1;
+    println!("translate&test x: {} y: {}", x, y);
+    for i in 1..3 {
+        if current[i].0 + x != wanted_positions[i].0 {
+            println!(
+                "Fail: i {i}, current: {}, wanted: {}",
+                current[i].0 + x,
+                wanted_positions[i].0
+            );
+            return None;
+        }
+        if current[i].1 + y != wanted_positions[i].1 {
+            println!(
+                "Fail: i {i}, current: {}, wanted: {}",
+                current[i].1 + y,
+                wanted_positions[i].1
+            );
+            return None;
+        }
+    }
+    Some(((current[3].0 + x) as usize, (current[3].1 + y) as usize))
+}
+
+pub fn part2(input: &str) -> (usize, usize) {
+    // read vertices and edges
+    // representation:
+    // edge (direction, target vertice)
+    // vector of edges
+    let mut edges: Edges = Vec::with_capacity(3 * 1600);
+    // hashmap of vertices with vertice ID as key and indexes to edges as value
+    let mut vertices: Vertices = HashMap::with_capacity(1600);
+
+    for line in input.lines() {
+        let mut parts = line.split("-");
+        let id = parts.next().unwrap().parse::<u32>().unwrap();
+        for target in parts
+            .next()
+            .unwrap()
+            .split(",")
+            .map(|s| s.parse::<u32>().unwrap())
+        {
+            edges.push(Edge {
+                from: id,
+                to: target,
+                direction: Direction::Unknown,
+            });
+            let index = edges.len() - 1;
+            vertices.entry(id).or_default().push(index);
+            vertices.entry(target).or_default().push(index);
+        }
+    }
+    // println!("Found {} vertices: {:?}", vertices.len(), vertices.keys(),);
+    // matrix of right angles (pairs of edges that enclose a rectangle already seen)
+    let mut right_angles: Vec<BitVec> = vec![BitVec::repeat(false, edges.len()); edges.len()];
+    let mut edge_candidates = VecDeque::from([0usize]);
+
+    while let Some(edge) = edge_candidates.pop_front() {
+        while find_cycle(
+            &vertices,
+            &mut edges,
+            &mut right_angles,
+            &mut edge_candidates,
+            &edge,
+        ) {}
+    }
+    let grid_size = vertices.len().isqrt();
+    let mut grid = vec![vec![0u32; grid_size]; grid_size];
+    let mut searched_ids = [1, 2, 3, 2026];
+    let mut found_positions = [(0i32, 0i32), (0i32, 0i32), (0i32, 0i32), (0i32, 0i32)];
+    let mut wanted_positions: [(i32, i32); 3] = [(47, 30), (29, 59), (56, 35)];
+
+    for (id, edge_indices) in &vertices {
+        if edge_indices.len() == 2 {
+            // found our first edge
+            let direction1 = Direction::get_direction(&edges[edge_indices[0]], *id);
+            let direction2 = Direction::get_direction(&edges[edge_indices[1]], *id);
+            // println!("Traversing from edge with ID {id} - {needed_neighbors} {:?}, {needed_neighbors} {:?}",direction1,direction2);
+            let mut current = *id;
+            let (mut x, mut y) = (0usize, 0usize);
+            loop {
+                let mut row = current;
+                loop {
+                    grid[x][y] = row;
+                    for (idx, sid) in searched_ids.iter().enumerate() {
+                        if *sid == row {
+                            found_positions[idx] = (x as i32, y as i32);
+                        }
+                    }
+
+                    y += 1;
+                    if y < grid_size {
+                        // go in direction1
+                        for edge_index in vertices.get(&row).unwrap() {
+                            if direction1 == Direction::get_direction(&edges[*edge_index], row) {
+                                let edge = &edges[*edge_index];
+                                row = if edge.from == row { edge.to } else { edge.from };
+                                break;
+                            }
+                        }
+                    } else {
+                        y = 0;
+                        break;
+                    }
+                }
+
+                x += 1;
+                if x < grid_size {
+                    // go in direction2
+                    for edge_index in vertices.get(&current).unwrap() {
+                        if direction2 == Direction::get_direction(&edges[*edge_index], current) {
+                            let edge = &edges[*edge_index];
+                            current = if edge.from == current {
+                                edge.to
+                            } else {
+                                edge.from
+                            };
+                            break;
+                        }
+                    }
+                } else {
+                    break;
+                }
+            }
+            break;
+        }
+    }
+    println! {"{:?}",grid};
+    println! {"{:?}",found_positions};
+    // rotate and flip and translate until first 3 points match, then give out 4th point
+    let mut current = found_positions;
+    for _ in 0..4 {
+        println!("unflipped");
+        if let Some(x) = translate_and_test(&current, &wanted_positions) {
+            return x;
+        }
+        // mirror at y-Axis (horizontal flip)
+        println!("flipped");
+        let mut mirror = current;
+        for i in 0..4 {
+            mirror[i].0 *= -1;
+        }
+        if let Some(x) = translate_and_test(&mirror, &wanted_positions) {
+            return x;
+        }
+        // rotate counter clockwise
+        println!("rotate 90 CW");
+        for i in 0..4 {
+            std::mem::swap(&mut current[i].0, &mut current[i].1);
+            current[i].1 = grid_size as i32 - 1 - current[i].1;
+        }
+    }
+    (0, 0)
 }
