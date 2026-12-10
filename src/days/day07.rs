@@ -243,10 +243,14 @@ fn reduce(rows: &mut [Vec<Frac>], n: usize) -> Vec<usize> {
         for v in rows[r].iter_mut() {
             *v = *v / pv;
         }
+        // Only the pivot row's nonzero columns can change other rows.
+        let nonzero: Vec<usize> = (0..rows[r].len())
+            .filter(|&c| !rows[r][c].is_zero())
+            .collect();
         for i in 0..rows.len() {
             if i != r && !rows[i][col].is_zero() {
                 let f = rows[i][col];
-                for c in 0..rows[i].len() {
+                for &c in &nonzero {
                     rows[i][c] = rows[i][c] - f * rows[r][c];
                 }
             }
@@ -257,10 +261,15 @@ fn reduce(rows: &mut [Vec<Frac>], n: usize) -> Vec<usize> {
     pivots
 }
 
-pub fn part2(input: &str) -> Option<(i32, i32)> {
-    let instructions = parse2(input);
+/// One equation per instruction: sum(coeff * unknown) = (rhs_x, rhs_y).
+struct System {
+    n: usize,
+    x_id: usize,
+    equations: Vec<(Vec<(usize, Frac)>, (i64, i64))>,
+}
 
-    // Each instruction becomes a linear equation: sum(coeff * unknown) = (rhs_x, rhs_y).
+fn build_system(input: &str) -> Option<System> {
+    let instructions = parse2(input);
     let mut ids: HashMap<&str, usize> = HashMap::new();
     let mut equations: Vec<(Vec<(usize, Frac)>, (i64, i64))> = Vec::new();
     for inst in &instructions {
@@ -291,10 +300,23 @@ pub fn part2(input: &str) -> Option<(i32, i32)> {
         };
         equations.push(eq);
     }
+    let x_id = *ids.get("X")?;
+    Some(System {
+        n: ids.len(),
+        x_id,
+        equations,
+    })
+}
+
+/// Solves for `X` with rational Gauss-Jordan elimination.
+pub fn part2(input: &str) -> Option<(i32, i32)> {
+    let sys = build_system(input)?;
+    let n = sys.n;
+    let x_id = sys.x_id;
 
     // Dense augmented matrix: [coefficients..., rhs_x, rhs_y].
-    let n = ids.len();
-    let mut rows: Vec<Vec<Frac>> = equations
+    let mut rows: Vec<Vec<Frac>> = sys
+        .equations
         .iter()
         .map(|(terms, (rx, ry))| {
             let mut row = vec![Frac::int(0); n + 2];
@@ -307,7 +329,6 @@ pub fn part2(input: &str) -> Option<(i32, i32)> {
         })
         .collect();
 
-    let x_id = *ids.get("X")?;
     let pivots = reduce(&mut rows, n);
 
     // X is determined only if its pivot row has no free-variable terms.
@@ -322,4 +343,20 @@ pub fn part2(input: &str) -> Option<(i32, i32)> {
         i32::try_from(f.num).expect("X does not fit in i32")
     };
     Some((to_i32(row[n]), to_i32(row[n + 1])))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn part2_finds_x_on_input() {
+        assert_eq!(part2(INPUT), Some((11489, 10361)));
+    }
+
+    #[test]
+    fn example_has_no_x() {
+        assert_eq!(part2(EXAMPLE), None);
+    }
 }

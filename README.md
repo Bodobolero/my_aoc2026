@@ -5,8 +5,8 @@ The rest of the solutions comes from Claude (e.g. the Gauss-Jordan elimination o
 
 For all days I did my own solution manually first.
 After I had optimized for performance and was satisfied with the results (max single digit milli-seconds) I asked claude to optimize it further
-and usually Claude could improve it by a factor between 2x and 100x.
-Mostly Claude didn't change the algorithm or approach but used large BitSet/Vector for maps with a limited key space instead of HashMap<K,_>.
+and usually Claude could improve it by a factor between 2x and 100x (!!). So this clearly shows that starting this year AI is now better at performance optimizations.
+Mostly Claude didn't change the algorithm or approach but used large BitSet/Vector for maps with a limited key space instead of HashMap<K,_> - this was a valuable learning experience (avoiding heap allocations and hash lookups and use direct key vector indexing instead where key space is limited).
 
 The total runtime for part1 and part2 of all days 1-12 added up is <todo>> milliseconds (including Claude's optimizations).
 
