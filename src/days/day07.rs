@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ops::{Add, Div, Mul, Sub};
 
 pub const INPUT: &str = include_str!("../../inputs/day07.txt");
 pub const EXAMPLE: &str = include_str!("../../inputs/day07_example.txt");
@@ -163,78 +164,162 @@ pub fn part1(input: &str) -> (i32, i32) {
     solve(shovel, &instructions)
 }
 
-pub fn solve2<'a>(
-    instruction: &Instruction<'a>,
-    values: &HashMap<&str, (i32, i32)>,
-) -> Option<(&'a str, (i32, i32))> {
-    // println!("solve instruction {:?}", instruction);
-    match instruction {
-        Instruction::At { key, x, y } => Some((key, (*x, *y))),
-        Instruction::From { key, dx, dy, point } => {
-            if let Some((x, y)) = values.get(point) {
-                Some((*key, (x + dx, y + dy)))
-            } else if let Some((x, y)) = values.get(key) {
-                Some((*point, (x - dx, y - dy)))
-            } else {
-                println!(" could not solve instruction {:?}", instruction);
-                None
-            }
+/// Exact rational number. Always normalized: `den > 0` and `gcd(num, den) == 1`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Frac {
+    num: i64,
+    den: i64,
+}
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a.abs() } else { gcd(b, a % b) }
+}
+
+impl Frac {
+    pub fn new(num: i64, den: i64) -> Frac {
+        assert!(den != 0, "denominator must not be zero");
+        let g = gcd(num, den).max(1);
+        let sign = if den < 0 { -1 } else { 1 };
+        Frac {
+            num: sign * num / g,
+            den: sign * den / g,
         }
-        Instruction::Between {
-            key,
-            point1,
-            point2,
-        } => {
-            let p1 = values.get(point1);
-            let p2 = values.get(point2);
-            let keyval = values.get(key);
-            match (p1, p2, keyval) {
-                (Some((x1, y1)), Some((x2, y2)), _) => Some((*key, ((x1 + x2) / 2, (y1 + y2) / 2))),
-                (_, Some((x2, y2)), Some((x1, y1))) => Some((*point1, (x1 * 2 - x2, y1 * 2 - y2))),
-                (Some((x2, y2)), _, Some((x1, y1))) => {
-                    Some((*point2, (x2 + (x1 - x2) * 2, y2 + (y1 - y2) * 2)))
-                }
-                _ => {
-                    println!(" could not solve instruction {:?}", instruction);
-                    None
-                }
-            }
-        }
+    }
+
+    pub fn int(n: i64) -> Frac {
+        Frac { num: n, den: 1 }
+    }
+
+    fn is_zero(self) -> bool {
+        self.num == 0
     }
 }
 
-pub fn part2(input: &str) -> (i32, i32) {
-    let mut instructions = parse2(input);
-    let mut values: HashMap<&str, (i32, i32)> = HashMap::with_capacity(instructions.len() * 2);
-    let mut result = None;
-    while result.is_none() {
-        let mut progressed = false;
-        println!("solved {} values: {:?}", values.len(), values);
-        instructions.retain(|inst| {
-            if result.is_some() {
-                return true; // Skip remaining work once found
-            }
-            if let Some((k, (x, y))) = solve2(inst, &values) {
-                if k == "X" {
-                    result = Some((x, y));
-                } else {
-                    println!(
-                        "  solved key {:?} for instruction {:?} with value {:?} ",
-                        k,
-                        inst,
-                        (x, y)
-                    );
-                    values.insert(k, (x, y));
-                    progressed = true;
-                }
-                false // Remove this instruction
-            } else {
-                true // Keep this instruction
-            }
-        });
-        if result.is_none() && !progressed {
-            panic!("can not find a solution");
-        }
+impl Add for Frac {
+    type Output = Frac;
+    fn add(self, o: Frac) -> Frac {
+        Frac::new(self.num * o.den + o.num * self.den, self.den * o.den)
     }
-    result.unwrap()
+}
+
+impl Sub for Frac {
+    type Output = Frac;
+    fn sub(self, o: Frac) -> Frac {
+        Frac::new(self.num * o.den - o.num * self.den, self.den * o.den)
+    }
+}
+
+impl Mul for Frac {
+    type Output = Frac;
+    fn mul(self, o: Frac) -> Frac {
+        Frac::new(self.num * o.num, self.den * o.den)
+    }
+}
+
+impl Div for Frac {
+    type Output = Frac;
+    fn div(self, o: Frac) -> Frac {
+        Frac::new(self.num * o.den, self.den * o.num)
+    }
+}
+
+/// Returns the index of `name`, assigning the next free index on first sight.
+fn index_of<'a>(ids: &mut HashMap<&'a str, usize>, name: &'a str) -> usize {
+    let next = ids.len();
+    *ids.entry(name).or_insert(next)
+}
+
+/// Gauss-Jordan elimination over the first `n` columns. Columns `n..` are right-hand sides
+/// and are transformed along with the rows. Returns the pivot column of each pivot row.
+fn reduce(rows: &mut [Vec<Frac>], n: usize) -> Vec<usize> {
+    let mut pivots = Vec::new();
+    let mut r = 0;
+    for col in 0..n {
+        let Some(p) = (r..rows.len()).find(|&i| !rows[i][col].is_zero()) else {
+            continue; // free column: no equation pins this unknown
+        };
+        rows.swap(r, p);
+        let pv = rows[r][col];
+        for v in rows[r].iter_mut() {
+            *v = *v / pv;
+        }
+        for i in 0..rows.len() {
+            if i != r && !rows[i][col].is_zero() {
+                let f = rows[i][col];
+                for c in 0..rows[i].len() {
+                    rows[i][c] = rows[i][c] - f * rows[r][c];
+                }
+            }
+        }
+        pivots.push(col);
+        r += 1;
+    }
+    pivots
+}
+
+pub fn part2(input: &str) -> Option<(i32, i32)> {
+    let instructions = parse2(input);
+
+    // Each instruction becomes a linear equation: sum(coeff * unknown) = (rhs_x, rhs_y).
+    let mut ids: HashMap<&str, usize> = HashMap::new();
+    let mut equations: Vec<(Vec<(usize, Frac)>, (i64, i64))> = Vec::new();
+    for inst in &instructions {
+        let eq = match inst {
+            Instruction::At { key, x, y } => (
+                vec![(index_of(&mut ids, *key), Frac::int(1))],
+                (*x as i64, *y as i64),
+            ),
+            Instruction::From { key, dx, dy, point } => (
+                vec![
+                    (index_of(&mut ids, *key), Frac::int(1)),
+                    (index_of(&mut ids, *point), Frac::int(-1)),
+                ],
+                (*dx as i64, *dy as i64),
+            ),
+            Instruction::Between {
+                key,
+                point1,
+                point2,
+            } => (
+                vec![
+                    (index_of(&mut ids, *key), Frac::int(1)),
+                    (index_of(&mut ids, *point1), Frac::new(-1, 2)),
+                    (index_of(&mut ids, *point2), Frac::new(-1, 2)),
+                ],
+                (0, 0),
+            ),
+        };
+        equations.push(eq);
+    }
+
+    // Dense augmented matrix: [coefficients..., rhs_x, rhs_y].
+    let n = ids.len();
+    let mut rows: Vec<Vec<Frac>> = equations
+        .iter()
+        .map(|(terms, (rx, ry))| {
+            let mut row = vec![Frac::int(0); n + 2];
+            for &(c, f) in terms {
+                row[c] = row[c] + f;
+            }
+            row[n] = Frac::int(*rx);
+            row[n + 1] = Frac::int(*ry);
+            row
+        })
+        .collect();
+
+    let x_id = *ids.get("X")?;
+    let pivots = reduce(&mut rows, n);
+
+    // X is determined only if its pivot row has no free-variable terms.
+    let r = pivots.iter().position(|&c| c == x_id)?;
+    let row = &rows[r];
+    if (0..n).any(|c| c != x_id && !row[c].is_zero()) {
+        return None;
+    }
+
+    let to_i32 = |f: Frac| {
+        assert_eq!(f.den, 1, "X is not an integer: {}/{}", f.num, f.den);
+        i32::try_from(f.num).expect("X does not fit in i32")
+    };
+    Some((to_i32(row[n]), to_i32(row[n + 1])))
 }
