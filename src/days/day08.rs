@@ -21,51 +21,7 @@ pub fn run(mode: Option<&str>) {
     }
 }
 
-pub fn part1(input: &str) -> String {
-    let mut lines = input.lines();
-    let seed = lines.next().unwrap().split(' ').nth(1).unwrap().as_bytes();
-    let start = lines
-        .next()
-        .unwrap()
-        .split(' ')
-        .nth(2)
-        .unwrap()
-        .parse::<usize>()
-        .unwrap();
-    let length = lines
-        .next()
-        .unwrap()
-        .split(' ')
-        .nth(2)
-        .unwrap()
-        .parse::<usize>()
-        .unwrap();
-
-    let mut buf: Vec<u8> = Vec::with_capacity(start + length);
-
-    for i in 0..seed.len() {
-        buf.push(seed[i]);
-    }
-    let mut n = 1usize;
-
-    loop {
-        for i in (n - 1..n - 1 + n).rev() {
-            buf.push(buf[i]);
-        }
-        if buf.len() >= start + length {
-            // println!("{}", String::from_utf8_lossy(&buf));
-            return String::from_utf8_lossy(&buf[start - 1..start + length - 1]).into_owned();
-        }
-
-        n += 1;
-    }
-}
-// abcdeacbedccaedebcaecdebcaaccdebcdeaccdebbedeaccdeacbedeaccdceacbedeacc
-// abcdeacbedccaedebcaecdebcaaccdebcdeaccdebbedeaccdeacbedeaccdceacbedeacc
-
-pub fn part2(input: &str) -> String {
-    let base = 100000000000000usize;
-    //let base = 0usize;
+pub fn common(input: &str, base: usize) -> String {
     let mut lines = input.lines();
     let seed = lines.next().unwrap().split(' ').nth(1).unwrap().as_bytes();
     let start = lines
@@ -122,4 +78,14 @@ pub fn part2(input: &str) -> String {
     // for each target character:
     // determine its position within the interval, then walk backwards until pos is in interval 0..seed.len() and determine the char
     String::from_utf8_lossy(&result).to_string()
+}
+
+pub fn part1(input: &str) -> String {
+    common(input, 0)
+}
+// abcdeacbedccaedebcaecdebcaaccdebcdeaccdebbedeaccdeacbedeaccdceacbedeacc
+// abcdeacbedccaedebcaecdebcaaccdebcdeaccdebbedeaccdeacbedeaccdceacbedeacc
+
+pub fn part2(input: &str) -> String {
+    common(input, 100000000000000usize)
 }
