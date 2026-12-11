@@ -21,71 +21,52 @@ pub fn run(mode: Option<&str>) {
     }
 }
 
-pub fn common(input: &str, base: usize) -> String {
+/// Maps position `p` of the extended string back to an index in the seed.
+///
+/// Step `n` appends a block of `n` letters starting at `T(n-1) + len`,
+/// where `T(n) = n(n+1)/2`. Offset `j` in that block copies source index `2n-2-j`.
+/// Repeat until the position falls inside the seed.
+fn source_index(mut p: u64, len: u64) -> usize {
+    while p >= len {
+        let q = p - len;
+        // m = largest integer with T(m) <= q, found via integer sqrt
+        let m = ((8 * q + 1).isqrt() - 1) / 2;
+        let j = q - m * (m + 1) / 2;
+        p = 2 * m - j;
+    }
+    p as usize
+}
+
+pub fn common(input: &str, base: u64) -> String {
     let mut lines = input.lines();
     let seed = lines.next().unwrap().split(' ').nth(1).unwrap().as_bytes();
-    let start = lines
+    let start: u64 = lines
         .next()
         .unwrap()
         .split(' ')
         .nth(2)
         .unwrap()
-        .parse::<usize>()
+        .parse()
         .unwrap();
-    let length = lines
+    let length: u64 = lines
         .next()
         .unwrap()
         .split(' ')
         .nth(2)
         .unwrap()
-        .parse::<usize>()
+        .parse()
         .unwrap();
-    let mut sum = seed.len() - 1;
-    let mut n = 1usize;
-    let mut bounds: Vec<usize> = Vec::with_capacity(16 * 1000 * 1000);
-    while sum < base + start + length {
-        bounds.push(sum + 1);
-        sum += n;
-        n += 1;
-    }
-    bounds.push(sum + 1);
-    // println!("bounds {:?}", bounds);
-
-    let mut result: Vec<u8> = Vec::with_capacity(length);
-    for pos in base + start - 1..base + start + length - 1 {
-        let mut current = pos;
-        while current > seed.len() - 1 {
-            let mut boundary = bounds.len();
-            // determine its position within the interval
-            while bounds[boundary - 1] > current {
-                boundary -= 1;
-            }
-            let size = bounds[boundary] - bounds[boundary - 1];
-            let nth = current - bounds[boundary - 1];
-            // println!(
-            //     "pos {} is in interval [{},{}] with size {} at position {}",
-            //     current,
-            //     bounds[boundary - 1],
-            //     bounds[boundary],
-            //     size,
-            //     nth
-            // );
-            current = size - 1 + (size - nth - 1);
-        }
-        result.push(seed[current]);
-    }
-    // bounds[i-1]+i=bounds[i]
-    // for each target character:
-    // determine its position within the interval, then walk backwards until pos is in interval 0..seed.len() and determine the char
-    String::from_utf8_lossy(&result).to_string()
+    let len = seed.len() as u64;
+    let first = base + start - 1;
+    (first..first + length)
+        .map(|pos| seed[source_index(pos, len)] as char)
+        .collect()
 }
 
 pub fn part1(input: &str) -> String {
     common(input, 0)
 }
-// abcdeacbedccaedebcaecdebcaaccdebcdeaccdebbedeaccdeacbedeaccdceacbedeacc
-// abcdeacbedccaedebcaecdebcaaccdebcdeaccdebbedeaccdeacbedeaccdceacbedeacc
 
 pub fn part2(input: &str) -> String {
-    common(input, 100000000000000usize)
+    common(input, 100_000_000_000_000)
 }
