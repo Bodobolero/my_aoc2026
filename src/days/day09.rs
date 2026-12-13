@@ -21,7 +21,7 @@ pub fn run(mode: Option<&str>) {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Connector {
     left: bool,
     top: bool,
@@ -87,7 +87,7 @@ const CONNECTORS: [Connector; 256] = {
     connectors
 };
 
-pub fn print(slices: &Vec<Vec<u8>>) {
+pub fn print(slices: &[Vec<u8>]) {
     println!();
     for slice in slices {
         println!("{}", String::from_utf8_lossy(slice));
@@ -122,7 +122,7 @@ pub fn print_cost(tiles: &[Vec<u8>]) -> usize {
     cost
 }
 
-pub fn fix_trace(pos: (usize, usize), tiles: &[Vec<u8>], connectors: &[Connector]) -> Option<u8> {
+pub fn fix_trace(pos: (usize, usize), tiles: &[Vec<u8>]) -> Option<u8> {
     let mut top_is_trace = false;
     let top = if pos.0 == 0 {
         false
@@ -131,7 +131,7 @@ pub fn fix_trace(pos: (usize, usize), tiles: &[Vec<u8>], connectors: &[Connector
         if tile != b'.' {
             top_is_trace = true;
         }
-        connectors[tile as usize].bottom
+        CONNECTORS[tile as usize].bottom
     };
     let mut bottom_is_trace = false;
     let bottom = if pos.0 == tiles.len() - 1 {
@@ -141,7 +141,7 @@ pub fn fix_trace(pos: (usize, usize), tiles: &[Vec<u8>], connectors: &[Connector
         if tile != b'.' {
             bottom_is_trace = true;
         }
-        connectors[tile as usize].top
+        CONNECTORS[tile as usize].top
     };
     let mut left_is_trace = false;
     let left = if pos.1 == 0 {
@@ -151,7 +151,7 @@ pub fn fix_trace(pos: (usize, usize), tiles: &[Vec<u8>], connectors: &[Connector
         if tile != b'.' {
             left_is_trace = true;
         }
-        connectors[tile as usize].right
+        CONNECTORS[tile as usize].right
     };
     let mut right_is_trace = false;
     let right = if pos.1 == tiles[0].len() - 1 {
@@ -161,7 +161,7 @@ pub fn fix_trace(pos: (usize, usize), tiles: &[Vec<u8>], connectors: &[Connector
         if tile != b'.' {
             right_is_trace = true;
         }
-        connectors[tile as usize].left
+        CONNECTORS[tile as usize].left
     };
     match (
         top,
@@ -209,7 +209,7 @@ pub fn fix_traces(tiles: &mut [Vec<u8>]) {
                 if tiles[i][j] != b'.' {
                     continue;
                 }
-                if let Some(new) = fix_trace((i, j), &tiles, &CONNECTORS) {
+                if let Some(new) = fix_trace((i, j), &tiles) {
                     tiles[i][j] = new;
                     fixed = true;
                 }
@@ -228,9 +228,235 @@ pub fn part1(input: &str) -> usize {
     print_cost(&tiles)
 }
 
-pub fn part2(input: &str) -> i64 {
-    input
+pub fn set_candidates(pos: (usize, usize), candidates: &mut [u8; 7], tiles: &[Vec<u8>]) {
+    let mut top_is_trace = false;
+    let top = if pos.0 == 0 {
+        false
+    } else {
+        let tile = tiles[pos.0 - 1][pos.1];
+        if tile != b'.' {
+            top_is_trace = true;
+        }
+        CONNECTORS[tile as usize].bottom
+    };
+    let mut bottom_is_trace = false;
+    let bottom = if pos.0 == tiles.len() - 1 {
+        false
+    } else {
+        let tile = tiles[pos.0 + 1][pos.1];
+        if tile != b'.' {
+            bottom_is_trace = true;
+        }
+        CONNECTORS[tile as usize].top
+    };
+    let mut left_is_trace = false;
+    let left = if pos.1 == 0 {
+        false
+    } else {
+        let tile = tiles[pos.0][pos.1 - 1];
+        if tile != b'.' {
+            left_is_trace = true;
+        }
+        CONNECTORS[tile as usize].right
+    };
+    let mut right_is_trace = false;
+    let right = if pos.1 == tiles[0].len() - 1 {
+        false
+    } else {
+        let tile = tiles[pos.0][pos.1 + 1];
+        if tile != b'.' {
+            right_is_trace = true;
+        }
+        CONNECTORS[tile as usize].left
+    };
+    let mut i = 0;
+    if top && bottom && !((left && left_is_trace) || (right && right_is_trace)) {
+        candidates[i] = b'|';
+        i += 1;
+    }
+    if left && right && !((top && top_is_trace) || (bottom && bottom_is_trace)) {
+        candidates[i] = b'-';
+        i += 1;
+    }
+    if bottom && right && !((left && left_is_trace) || (top && top_is_trace)) {
+        candidates[i] = b'F';
+        i += 1;
+    }
+    if left && bottom && !((right && right_is_trace) || (top && top_is_trace)) {
+        candidates[i] = b'7';
+        i += 1;
+    }
+    if top && right && !((left && left_is_trace) || (bottom && bottom_is_trace)) {
+        candidates[i] = b'L';
+        i += 1;
+    }
+    if top && left && !((right && right_is_trace) || (bottom && bottom_is_trace)) {
+        candidates[i] = b'J';
+    }
+    // println!(
+    //     "pos {:?} candidates: {}",
+    //     pos,
+    //     String::from_utf8_lossy(candidates)
+    // );
+}
+
+pub fn is_match(tiles: &[Vec<u8>], pos: (usize, usize), candidate: u8) -> bool {
+    let mut top_is_trace = false;
+    let top = if pos.0 == 0 {
+        false
+    } else {
+        let tile = tiles[pos.0 - 1][pos.1];
+        if tile != b'.' {
+            top_is_trace = true;
+        }
+        CONNECTORS[tile as usize].bottom
+    };
+    let mut bottom_is_trace = false;
+    let bottom = if pos.0 == tiles.len() - 1 {
+        false
+    } else {
+        let tile = tiles[pos.0 + 1][pos.1];
+        if tile != b'.' {
+            bottom_is_trace = true;
+        }
+        CONNECTORS[tile as usize].top
+    };
+    let mut left_is_trace = false;
+    let left = if pos.1 == 0 {
+        false
+    } else {
+        let tile = tiles[pos.0][pos.1 - 1];
+        if tile != b'.' {
+            left_is_trace = true;
+        }
+        CONNECTORS[tile as usize].right
+    };
+    let mut right_is_trace = false;
+    let right = if pos.1 == tiles[0].len() - 1 {
+        false
+    } else {
+        let tile = tiles[pos.0][pos.1 + 1];
+        if tile != b'.' {
+            right_is_trace = true;
+        }
+        CONNECTORS[tile as usize].left
+    };
+    let connector = CONNECTORS[candidate as usize];
+
+    !(((connector.left != left) && left_is_trace)
+        || ((connector.right != right) && right_is_trace)
+        || ((connector.top != top) && top_is_trace)
+        || ((connector.bottom != bottom) && bottom_is_trace))
+}
+
+pub fn is_small_cycle(tiles: &[Vec<u8>], pos: (usize, usize), obstacles: usize) -> bool {
+    let mut current = pos;
+    let mut prev = current;
+    let mut count = 0;
+
+    loop {
+        let connector = CONNECTORS[tiles[current.0][current.1] as usize];
+        // println!(
+        //     "test cycles for current {:?}, prev {:?}, tile {:?} connector {:?}",
+        //     current, prev, tiles[current.0][current.1] as char, connector
+        // );
+        if connector.top && ((current.0 - 1, current.1) != prev) {
+            prev = current;
+            current = (current.0 - 1, current.1);
+        } else if connector.bottom && ((current.0 + 1, current.1) != prev) {
+            prev = current;
+            current = (current.0 + 1, current.1);
+        } else if connector.left && ((current.0, current.1 - 1) != prev) {
+            prev = current;
+            current = (current.0, current.1 - 1);
+        } else if connector.right && ((current.0, current.1 + 1) != prev) {
+            prev = current;
+            current = (current.0, current.1 + 1);
+        }
+        if tiles[current.0][current.1] == b'.' {
+            return false;
+        }
+        count += 1;
+        if current == pos {
+            return count < tiles.len() * tiles.len() - obstacles;
+        }
+    }
+}
+
+pub fn find_path(
+    tiles: &mut [Vec<u8>],
+    points: &[(usize, usize)],
+    candidates: &[[u8; 7]],
+    obstacles: usize,
+) {
+    let mut current_candidates: Vec<usize> = vec![0usize; points.len()];
+    let mut pos = 0usize;
+    while pos < points.len() {
+        let candidate = candidates[pos][current_candidates[pos]];
+        let p = points[pos];
+        // print(tiles);
+        // println!(
+        //     "checking candidate {} for point nr {} point {:?}",
+        //     candidate as char, pos, p
+        // );
+
+        if candidate == 0 {
+            tiles[p.0][p.1] = b'.'; // undo trial
+            current_candidates[pos] = 0;
+            pos -= 1;
+            // println!(
+            //     "backtracking to next candidate for point nr {} point {:?}",
+            //     pos, p
+            // );
+        } else {
+            current_candidates[pos] += 1;
+            if is_match(tiles, p, candidate) {
+                tiles[p.0][p.1] = candidate;
+                // todo check for smaller cycles
+                if is_small_cycle(tiles, p, obstacles) {
+                    // print(&tiles);
+                    tiles[p.0][p.1] = b'.';
+                    // println!(
+                    //     "cycle detected at point nr {} point {:?} candidate {}",
+                    //     pos, p, candidate as char
+                    // );
+                } else {
+                    // println!(
+                    //     "candidate is good for point nr {} point {:?} candidate {}",
+                    //     pos, p, candidate as char
+                    // );
+                    pos += 1;
+                }
+            }
+        }
+    }
+}
+
+pub fn part2(input: &str) -> usize {
+    let mut tiles: Vec<Vec<u8>> = input
         .lines()
-        .map(|line| line.parse::<i64>().unwrap_or(0) * 2)
-        .sum()
+        .map(|line| Vec::from(line.as_bytes()))
+        .collect();
+    fix_traces(&mut tiles);
+    let mut points: Vec<(usize, usize)> = Vec::with_capacity(tiles.len() * tiles.len());
+    let mut obstacles = 0;
+    for i in 0..tiles.len() {
+        // i indexes rows
+        for j in 0..tiles[0].len() {
+            // j indexes columns
+            if tiles[i][j] == b'.' {
+                points.push((i, j));
+            } else if tiles[i][j] == b'#' {
+                obstacles += 1;
+            }
+        }
+    }
+    let mut candidates: Vec<[u8; 7]> = vec![[0u8; 7]; points.len()];
+    for (i, p) in points.iter().enumerate() {
+        set_candidates(*p, &mut candidates[i], &tiles);
+    }
+    // print(&tiles);
+    find_path(&mut tiles, &points, &candidates, obstacles);
+    // print(&tiles);
+    print_cost(&tiles)
 }
