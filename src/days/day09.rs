@@ -21,13 +21,71 @@ pub fn run(mode: Option<&str>) {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct Connector {
     left: bool,
     top: bool,
     right: bool,
     bottom: bool,
 }
+
+const CONNECTORS: [Connector; 256] = {
+    let mut connectors = [Connector {
+        top: false,
+        bottom: false,
+        left: false,
+        right: false,
+    }; 256];
+    // connectors[b'#' as usize] = Connector {
+    //     left: false,
+    //     top: false,
+    //     right: false,
+    //     bottom: false,
+    // };
+    connectors[b'|' as usize] = Connector {
+        left: false,
+        top: true,
+        right: false,
+        bottom: true,
+    };
+    connectors[b'-' as usize] = Connector {
+        left: true,
+        top: false,
+        right: true,
+        bottom: false,
+    };
+    connectors[b'F' as usize] = Connector {
+        left: false,
+        top: false,
+        right: true,
+        bottom: true,
+    };
+    connectors[b'7' as usize] = Connector {
+        left: true,
+        top: false,
+        right: false,
+        bottom: true,
+    };
+    connectors[b'L' as usize] = Connector {
+        left: false,
+        top: true,
+        right: true,
+        bottom: false,
+    };
+    connectors[b'J' as usize] = Connector {
+        left: true,
+        top: true,
+        right: false,
+        bottom: false,
+    };
+    connectors[b'.' as usize] = Connector {
+        left: true,
+        top: true,
+        right: true,
+        bottom: true,
+    };
+    connectors
+};
 
 pub fn print(slices: &Vec<Vec<u8>>) {
     println!();
@@ -139,68 +197,7 @@ pub fn fix_trace(pos: (usize, usize), tiles: &[Vec<u8>], connectors: &[Connector
     }
 }
 
-pub fn part1(input: &str) -> usize {
-    let mut tiles: Vec<Vec<u8>> = input
-        .lines()
-        .map(|line| Vec::from(line.as_bytes()))
-        .collect();
-    let mut connectors: Vec<Connector> = vec![
-        Connector {
-            left: false,
-            top: false,
-            right: false,
-            bottom: false
-        };
-        256
-    ];
-    // connectors[b'#' as usize] = Connector {
-    //     left: false,
-    //     top: false,
-    //     right: false,
-    //     bottom: false,
-    // };
-    connectors[b'|' as usize] = Connector {
-        left: false,
-        top: true,
-        right: false,
-        bottom: true,
-    };
-    connectors[b'-' as usize] = Connector {
-        left: true,
-        top: false,
-        right: true,
-        bottom: false,
-    };
-    connectors[b'F' as usize] = Connector {
-        left: false,
-        top: false,
-        right: true,
-        bottom: true,
-    };
-    connectors[b'7' as usize] = Connector {
-        left: true,
-        top: false,
-        right: false,
-        bottom: true,
-    };
-    connectors[b'L' as usize] = Connector {
-        left: false,
-        top: true,
-        right: true,
-        bottom: false,
-    };
-    connectors[b'J' as usize] = Connector {
-        left: true,
-        top: true,
-        right: false,
-        bottom: false,
-    };
-    connectors[b'.' as usize] = Connector {
-        left: true,
-        top: true,
-        right: true,
-        bottom: true,
-    };
+pub fn fix_traces(tiles: &mut [Vec<u8>]) {
     let mut fixed = true;
     // print(&tiles);
     while fixed {
@@ -212,7 +209,7 @@ pub fn part1(input: &str) -> usize {
                 if tiles[i][j] != b'.' {
                     continue;
                 }
-                if let Some(new) = fix_trace((i, j), &tiles, &connectors) {
+                if let Some(new) = fix_trace((i, j), &tiles, &CONNECTORS) {
                     tiles[i][j] = new;
                     fixed = true;
                 }
@@ -220,6 +217,14 @@ pub fn part1(input: &str) -> usize {
         }
         // print(&tiles);
     }
+}
+
+pub fn part1(input: &str) -> usize {
+    let mut tiles: Vec<Vec<u8>> = input
+        .lines()
+        .map(|line| Vec::from(line.as_bytes()))
+        .collect();
+    fix_traces(&mut tiles);
     print_cost(&tiles)
 }
 
