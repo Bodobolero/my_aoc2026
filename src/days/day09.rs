@@ -179,6 +179,12 @@ struct Solver {
     total: usize,
     /// Cells whose candidates may have changed and need re-checking.
     queue: Vec<usize>,
+    /// Cached candidate bitset per undecided cell; kept fresh by `place` and `undo`.
+    cand: Vec<u8>,
+    /// Dense list of undecided cells (every `.` cell).
+    open: Vec<usize>,
+    /// Position of each cell in `open`, or `usize::MAX` if it is not open.
+    pos: Vec<usize>,
 }
 
 impl Solver {
@@ -199,20 +205,43 @@ impl Solver {
             placed: Vec::new(),
             total,
             queue: Vec::new(),
+            cand: vec![0; len],
+            open: Vec::new(),
+            pos: vec![usize::MAX; len],
         };
+        for i in 0..len {
+            if solver.grid.cells[i] == b'.' {
+                solver.add_open(i);
+                solver.cand[i] = solver.grid.candidates(i);
+            }
+        }
         for (i, tile) in pipes {
             solver
                 .place(i, tile)
                 .expect("input already contains a loop that closes early");
         }
-        let queue: Vec<usize> = (0..len).filter(|&i| solver.grid.cells[i] == b'.').collect();
-        solver.queue = queue;
+        solver.queue = solver.open.clone();
         solver
     }
 
     fn set_other(&mut self, idx: usize, value: usize) {
         self.trail.push((idx, self.other[idx]));
         self.other[idx] = value;
+    }
+
+    fn add_open(&mut self, idx: usize) {
+        self.pos[idx] = self.open.len();
+        self.open.push(idx);
+    }
+
+    fn remove_open(&mut self, idx: usize) {
+        let p = self.pos[idx];
+        let last = self.open.pop().expect("open list is non-empty");
+        if last != idx {
+            self.open[p] = last;
+            self.pos[last] = p;
+        }
+        self.pos[idx] = usize::MAX;
     }
 
     /// Fixes `idx` to `tile`, maintaining path-fragment endpoints.
@@ -255,9 +284,11 @@ impl Solver {
         }
         self.grid.cells[idx] = tile;
         self.placed.push(idx);
+        self.remove_open(idx);
         for dir in DIRS {
             let n = self.grid.neighbour(idx, dir);
             if self.grid.cells[n] == b'.' {
+                self.cand[n] = self.grid.candidates(n);
                 self.queue.push(n);
             }
         }
@@ -270,7 +301,7 @@ impl Solver {
             if self.grid.cells[idx] != b'.' {
                 continue;
             }
-            let candidates = self.grid.candidates(idx);
+            let candidates = self.cand[idx];
             match candidates.count_ones() {
                 0 => {
                     self.queue.clear();
@@ -293,23 +324,41 @@ impl Solver {
         for (idx, old) in self.trail.drain(trail_len..).rev() {
             self.other[idx] = old;
         }
-        for idx in self.placed.drain(placed_len..) {
+        // Restore the grid first so recomputed candidates see the final state.
+        for k in placed_len..self.placed.len() {
+            let idx = self.placed[k];
             self.grid.cells[idx] = b'.';
         }
+        for k in placed_len..self.placed.len() {
+            let idx = self.placed[k];
+            self.add_open(idx);
+            self.cand[idx] = self.grid.candidates(idx);
+            for dir in DIRS {
+                let n = self.grid.neighbour(idx, dir);
+                if self.grid.cells[n] == b'.' {
+                    self.cand[n] = self.grid.candidates(n);
+                }
+            }
+        }
+        self.placed.truncate(placed_len);
     }
 
     fn solve(&mut self) -> bool {
         if !self.propagate() {
             return false;
         }
-        // Branch on the undecided cell with the fewest candidates.
+        // Branch on the undecided cell with the fewest candidates, ties broken by
+        // row-major index (keeps the search local, which prunes contradictions early).
         let mut best: Option<(usize, u8)> = None;
-        for idx in 0..self.grid.cells.len() {
-            if self.grid.cells[idx] != b'.' {
-                continue;
-            }
-            let cands = self.grid.candidates(idx);
-            if best.is_none_or(|(_, b)| cands.count_ones() < b.count_ones()) {
+        for &idx in &self.open {
+            let cands = self.cand[idx];
+            let better = match best {
+                None => true,
+                Some((bi, bc)) => {
+                    (cands.count_ones(), idx) < (bc.count_ones(), bi)
+                }
+            };
+            if better {
                 best = Some((idx, cands));
             }
         }
