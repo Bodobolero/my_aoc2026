@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
 pub const INPUT: &str = include_str!("../../inputs/day10.txt");
@@ -81,6 +81,40 @@ impl Hasher for StateHasher {
     }
 }
 
+// Multi-source BFS from all shelters: fewest instructions a single robot needs from each cell.
+fn distances_to_shelters(region: &[Vec<u8>], is_shelter: &[bool]) -> Vec<u16> {
+    let rows = region.len();
+    let cols = region[0].len();
+    let mut dist = vec![u16::MAX; rows * cols];
+    let mut queue: Vec<usize> = Vec::new();
+    for (cell, &shelter) in is_shelter.iter().enumerate() {
+        if shelter {
+            dist[cell] = 0;
+            queue.push(cell);
+        }
+    }
+    let mut head = 0;
+    while head < queue.len() {
+        let cell = queue[head];
+        head += 1;
+        let (r, c) = (cell / cols, cell % cols);
+        for &(dr, dc) in &DIRECTIONS {
+            let nr = r as isize + dr as isize;
+            let nc = c as isize + dc as isize;
+            if nr < 0 || nc < 0 || nr as usize >= rows || nc as usize >= cols {
+                continue;
+            }
+            let (nr, nc) = (nr as usize, nc as usize);
+            let next = nr * cols + nc;
+            if region[nr][nc] != b'#' && dist[next] == u16::MAX {
+                dist[next] = dist[cell] + 1;
+                queue.push(next);
+            }
+        }
+    }
+    dist
+}
+
 pub fn find_shortest_combined_path(region: &[Vec<u8>], robots: &[Point]) -> u16 {
     let rows = region.len();
     let cols = region[0].len();
@@ -118,39 +152,70 @@ pub fn find_shortest_combined_path(region: &[Vec<u8>], robots: &[Point]) -> u16 
         start |= ((r * cols + c) as u128) << (i as u32 * bits);
     }
 
-    let mut distance = 1u16;
-    let mut points: Vec<u128> = vec![start];
-    let mut new_points: Vec<u128> = Vec::new();
-    let mut visited: HashSet<u128, BuildHasherDefault<StateHasher>> = HashSet::default();
-    visited.insert(start);
+    // Admissible, consistent heuristic: the slowest robot's own distance to a shelter.
+    let to_shelter = distances_to_shelters(region, &is_shelter);
+    assert!(
+        robots
+            .iter()
+            .all(|&(r, c)| to_shelter[r * cols + c] != u16::MAX),
+        "a robot cannot reach any shelter"
+    );
+    let heuristic = |state: u128| -> u16 {
+        (0..n)
+            .map(|i| to_shelter[((state >> (i as u32 * bits)) & mask) as usize])
+            .max()
+            .unwrap_or(0)
+    };
 
-    loop {
-        for &state in &points {
+    // A* with a bucket queue indexed by f = g + h (unit costs, so f is a small integer).
+    let mut best: HashMap<u128, u16, BuildHasherDefault<StateHasher>> = HashMap::default();
+    let h0 = heuristic(start) as usize;
+    let mut buckets: Vec<Vec<u128>> = vec![Vec::new(); h0 + 1];
+    best.insert(start, 0);
+    buckets[h0].push(start);
+
+    let mut f = h0;
+    while f < buckets.len() {
+        while let Some(state) = buckets[f].pop() {
+            let h = heuristic(state);
+            let g = f as u16 - h;
+            // skip entries superseded by a cheaper path to the same state
+            if best.get(&state) != Some(&g) {
+                continue;
+            }
+            // h == 0 means every robot is on a shelter
+            if h == 0 {
+                return g;
+            }
             for d in 0..DIRECTIONS.len() {
                 let mut new_state: u128 = 0;
                 let mut moved = false;
-                let mut arrived_count = 0;
                 for i in 0..n {
                     let shift = i as u32 * bits;
                     let cell = ((state >> shift) & mask) as usize;
                     let target = next[cell * DIRECTIONS.len() + d] as usize;
                     moved |= target != cell;
-                    arrived_count += is_shelter[target] as usize;
                     new_state |= (target as u128) << shift;
                 }
-                if arrived_count == n {
-                    return distance;
-                }
                 // at least one robot must move
-                if moved && visited.insert(new_state) {
-                    new_points.push(new_state);
+                if !moved {
+                    continue;
+                }
+                let new_g = g + 1;
+                let improved = best.get(&new_state).map_or(true, |&old| new_g < old);
+                if improved {
+                    best.insert(new_state, new_g);
+                    let new_f = (new_g + heuristic(new_state)) as usize;
+                    if new_f >= buckets.len() {
+                        buckets.resize_with(new_f + 1, Vec::new);
+                    }
+                    buckets[new_f].push(new_state);
                 }
             }
         }
-        points.clear();
-        std::mem::swap(&mut points, &mut new_points);
-        distance += 1;
+        f += 1;
     }
+    unreachable!("the robots can always reach the shelters in this puzzle")
 }
 
 pub fn compute_path_lenghts(region: &mut [Vec<u8>]) -> Vec<usize> {
