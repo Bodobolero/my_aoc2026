@@ -209,18 +209,18 @@ pub fn part2(input: &str) -> i64 {
                 new_results.push(new);
             }
         }
-        println!(
-            "instruction {} has {} new results before merging",
-            index,
-            new_results.len()
-        );
+        // println!(
+        //     "instruction {} has {} new results before merging",
+        //     index,
+        //     new_results.len()
+        // );
         results.clear();
         merge_intervals(&mut new_results, &mut results);
-        println!(
-            "instruction {} has {} results after merging ",
-            index,
-            results.len()
-        );
+        // println!(
+        //     "instruction {} has {} results after merging ",
+        //     index,
+        //     results.len()
+        // );
     }
     results.iter().map(|(start, end)| *end - *start + 1).sum()
 }
