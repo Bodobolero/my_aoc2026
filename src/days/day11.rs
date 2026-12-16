@@ -1,5 +1,3 @@
-use std::cmp::max;
-use std::cmp::min;
 pub const INPUT: &str = include_str!("../../inputs/day11.txt");
 pub const EXAMPLE: &str = include_str!("../../inputs/day11_example.txt");
 
@@ -23,206 +21,158 @@ pub fn run(mode: Option<&str>) {
     }
 }
 
-pub fn part1(input: &str) -> i64 {
-    let instructions = input
-        .lines()
-        .map(|line| {
-            let mut parts = line.split(' ');
-            let operand1 = parts.nth(2).unwrap();
-            let operator = parts.next().unwrap();
-            let operand2 = parts.next().unwrap();
-
-            if let Some(comp) = parts.nth(2) {
-                let op3 = parts.next().unwrap().parse::<i64>().unwrap();
-                if comp == ">" {
-                    if operand1 == "acc" {
-                        let op2 = operand2.parse::<i64>().unwrap();
-                        if operator == "-" {
-                            Box::new(move |acc| if acc > op3 { acc - op2 } else { acc })
-                                as Box<dyn Fn(i64) -> i64>
-                        } else {
-                            Box::new(move |acc| if acc > op3 { acc + op2 } else { acc })
-                                as Box<dyn Fn(i64) -> i64>
-                        }
-                    } else {
-                        let op1 = operand1.parse::<i64>().unwrap();
-                        if operator == "-" {
-                            Box::new(move |acc| if acc > op3 { op1 - acc } else { acc })
-                                as Box<dyn Fn(i64) -> i64>
-                        } else {
-                            Box::new(move |acc| if acc < op3 { op1 + acc } else { acc })
-                                as Box<dyn Fn(i64) -> i64>
-                        }
-                    }
-                } else {
-                    if operand1 == "acc" {
-                        let op2 = operand2.parse::<i64>().unwrap();
-                        if operator == "-" {
-                            Box::new(move |acc| if acc < op3 { acc - op2 } else { acc })
-                                as Box<dyn Fn(i64) -> i64>
-                        } else {
-                            Box::new(move |acc| if acc < op3 { acc + op2 } else { acc })
-                                as Box<dyn Fn(i64) -> i64>
-                        }
-                    } else {
-                        let op1 = operand1.parse::<i64>().unwrap();
-                        if operator == "-" {
-                            Box::new(move |acc| if acc < op3 { op1 - acc } else { acc })
-                                as Box<dyn Fn(i64) -> i64>
-                        } else {
-                            Box::new(move |acc| if acc < op3 { op1 + acc } else { acc })
-                                as Box<dyn Fn(i64) -> i64>
-                        }
-                    }
-                }
-            } else {
-                if operand1 == "acc" {
-                    let op2 = operand2.parse::<i64>().unwrap();
-                    if operator == "-" {
-                        Box::new(move |acc| acc - op2) as Box<dyn Fn(i64) -> i64>
-                    } else {
-                        Box::new(move |acc| acc + op2) as Box<dyn Fn(i64) -> i64>
-                    }
-                } else {
-                    let op1 = operand1.parse::<i64>().unwrap();
-                    if operator == "-" {
-                        Box::new(move |acc| op1 - acc) as Box<dyn Fn(i64) -> i64>
-                    } else {
-                        Box::new(move |acc| op1 + acc) as Box<dyn Fn(i64) -> i64>
-                    }
-                }
-            }
-        })
-        .collect::<Vec<Box<dyn Fn(i64) -> i64>>>();
-    let mut acc = 2026;
-    for i in instructions {
-        acc = i(acc);
-        // println!("{acc}");
-    }
-    acc
+#[derive(Clone, Copy, Debug)]
+pub enum Condition {
+    None,
+    Lower(i64),   // applies if acc < value
+    Greater(i64), // applies if acc > value
 }
 
+/// Every instruction has the form `acc = delta + multiplier * acc`
+/// (multiplier is 1 for `acc + X` and `X + acc`, -1 for `X - acc`).
+#[derive(Clone, Copy, Debug)]
 pub struct Instruction {
-    multiplier: i64, // 1 or -1 -> acc or -acc
-    delta: i64,
-    has_condition: bool,
-    cond_is_lower: bool,
-    comp: i64,
+    pub multiplier: i64,
+    pub delta: i64,
+    pub cond: Condition,
 }
 
-pub fn merge_intervals(new_results: &mut [(i64, i64)], results: &mut Vec<(i64, i64)>) {
-    new_results.sort_unstable();
-    let mut pos1 = 0usize;
-    while pos1 < new_results.len() {
-        let mut pos2 = pos1 + 1;
-        while pos2 < new_results.len() && new_results[pos2].0 <= new_results[pos1].1 + 1 {
-            pos2 += 1;
+impl Instruction {
+    fn apply(&self, acc: i64) -> i64 {
+        let holds = match self.cond {
+            Condition::None => true,
+            Condition::Lower(c) => acc < c,
+            Condition::Greater(c) => acc > c,
+        };
+        if holds {
+            self.delta + self.multiplier * acc
+        } else {
+            acc
         }
-        results.push((new_results[pos1].0, new_results[pos2 - 1].1));
-        pos1 = pos2;
     }
 }
 
-pub fn part2(input: &str) -> i64 {
-    let instructions = input
+pub fn parse(input: &str) -> Vec<Instruction> {
+    input
         .lines()
         .map(|line| {
             let mut parts = line.split(' ');
             let operand1 = parts.nth(2).unwrap();
             let operator = parts.next().unwrap();
             let operand2 = parts.next().unwrap();
-            let (delta, multiplier) = if operator == "-" {
-                if operand1 == "acc" {
-                    (-operand2.parse::<i64>().unwrap(), 1i64)
-                } else {
-                    (operand1.parse::<i64>().unwrap(), -1i64)
-                }
-            } else {
-                if operand1 == "acc" {
-                    (operand2.parse::<i64>().unwrap(), 1i64)
-                } else {
-                    (operand1.parse::<i64>().unwrap(), 1i64)
-                }
+
+            let (delta, multiplier) = match (operator, operand1 == "acc") {
+                ("+", true) => (operand2.parse().unwrap(), 1),     // acc + X
+                ("+", false) => (operand1.parse().unwrap(), 1),    // X + acc
+                ("-", true) => (-operand2.parse::<i64>().unwrap(), 1), // acc - X
+                ("-", false) => (operand1.parse().unwrap(), -1),   // X - acc
+                _ => panic!("unknown operator in line: {line}"),
             };
-            let mut has_condition = false;
-            let mut comp = 0i64;
-            let mut cond_is_lower = false;
-            if let Some(comparator) = parts.nth(2) {
-                has_condition = true;
-                comp = parts.next().unwrap().parse::<i64>().unwrap();
-                if comparator == "<" {
-                    cond_is_lower = true;
-                };
+
+            let cond = match parts.nth(2) {
+                None => Condition::None,
+                Some(cmp) => {
+                    let value = parts.next().unwrap().parse::<i64>().unwrap();
+                    if cmp == "<" {
+                        Condition::Lower(value)
+                    } else {
+                        Condition::Greater(value)
+                    }
+                }
             };
 
             Instruction {
                 multiplier,
                 delta,
-                has_condition,
-                cond_is_lower,
-                comp,
+                cond,
             }
         })
-        .collect::<Vec<Instruction>>();
-    let mut results: Vec<(i64, i64)> = Vec::new();
-    results.push((2026, 2026));
-    for (index, i) in instructions.iter().enumerate().rev() {
-        let mut new_results: Vec<(i64, i64)> = Vec::with_capacity(1024 * 1024);
-        for (start, end) in &results {
-            let (s1, s2) = (
-                (*start - i.delta) / i.multiplier,
-                (*end - i.delta) / i.multiplier,
-            );
-            let new = (min(s1, s2), max(s1, s2));
-            if i.has_condition {
-                if i.cond_is_lower {
-                    // all values in [start..end] that are >= i.comp stayed unchanged
-                    if *start >= i.comp {
-                        new_results.push((*start, *end));
-                    } else if *end >= i.comp {
-                        // push all values from [i.comp, end]
-                        new_results.push((i.comp, *end));
-                    }
-                    // in addition all values in [new.0, new.1] < i.comp
-                    if new.1 < i.comp {
-                        new_results.push(new);
-                    } else if new.0 < i.comp {
-                        new_results.push((new.0, i.comp - 1));
-                    }
-                } else {
-                    // i.cond_is_higher
-                    // all values in [start..end] that are <= i.comp stayed unchanged
-                    if *end <= i.comp {
-                        new_results.push((*start, *end));
-                    } else if *start <= i.comp {
-                        // push all values from [start, i.comp]
-                        new_results.push((*start, i.comp));
-                    }
-                    // in addition all values in [new.0, new.1] > i.comp
-                    if new.0 > i.comp {
-                        new_results.push(new);
-                    } else if new.1 > i.comp {
-                        new_results.push((i.comp + 1, new.1));
-                    }
-                }
-            } else {
-                new_results.push(new);
+        .collect()
+}
+
+pub fn part1(input: &str) -> i64 {
+    parse(input)
+        .iter()
+        .fold(2026, |acc, instruction| instruction.apply(acc))
+}
+
+/// Splits the preimage of [start, end] into two lists:
+/// `unchanged` (x whose condition is false, so f(x) = x) and
+/// `changed` (x whose condition is true, so f(x) = delta + multiplier * x).
+/// Each list receives at most one interval per input interval, and both
+/// stay sorted if the inputs are sorted and disjoint (`changed` is in
+/// reverse order when multiplier == -1; see `part2`).
+fn split_preimage(
+    i: &Instruction,
+    start: i64,
+    end: i64,
+    unchanged: &mut Vec<(i64, i64)>,
+    changed: &mut Vec<(i64, i64)>,
+) {
+    let (a, b) = ((start - i.delta) / i.multiplier, (end - i.delta) / i.multiplier);
+    let image = (a.min(b), a.max(b)); // x with f(x) in [start, end]
+
+    match i.cond {
+        Condition::None => changed.push(image),
+        Condition::Lower(c) => {
+            if end >= c {
+                unchanged.push((start.max(c), end));
+            }
+            if image.0 < c {
+                changed.push((image.0, image.1.min(c - 1)));
             }
         }
-        // println!(
-        //     "instruction {} has {} new results before merging",
-        //     index,
-        //     new_results.len()
-        // );
-        results.clear();
-        merge_intervals(&mut new_results, &mut results);
-        // println!(
-        //     "instruction {} has {} results after merging ",
-        //     index,
-        //     results.len()
-        // );
+        Condition::Greater(c) => {
+            if start <= c {
+                unchanged.push((start, end.min(c)));
+            }
+            if image.1 > c {
+                changed.push((image.0.max(c + 1), image.1));
+            }
+        }
     }
-    results.iter().map(|(start, end)| *end - *start + 1).sum()
+}
+
+/// Merges two sorted, disjoint lists of intervals into `out`,
+/// coalescing overlapping or adjacent intervals.
+fn merge_sorted(a: &[(i64, i64)], b: &[(i64, i64)], out: &mut Vec<(i64, i64)>) {
+    let (mut ia, mut ib) = (0, 0);
+    while ia < a.len() || ib < b.len() {
+        let next = if ib >= b.len() || (ia < a.len() && a[ia].0 <= b[ib].0) {
+            ia += 1;
+            a[ia - 1]
+        } else {
+            ib += 1;
+            b[ib - 1]
+        };
+        match out.last_mut() {
+            Some(last) if next.0 <= last.1 + 1 => last.1 = last.1.max(next.1),
+            _ => out.push(next),
+        }
+    }
+}
+
+pub fn part2(input: &str) -> i64 {
+    let instructions = parse(input);
+    let mut results: Vec<(i64, i64)> = vec![(2026, 2026)];
+    // Reused across iterations: no per-instruction allocation.
+    let mut unchanged: Vec<(i64, i64)> = Vec::new();
+    let mut changed: Vec<(i64, i64)> = Vec::new();
+
+    for i in instructions.iter().rev() {
+        unchanged.clear();
+        changed.clear();
+        for &(start, end) in &results {
+            split_preimage(i, start, end, &mut unchanged, &mut changed);
+        }
+        // A negative multiplier reverses the order of the preimages.
+        if i.multiplier < 0 {
+            changed.reverse();
+        }
+        results.clear();
+        merge_sorted(&unchanged, &changed, &mut results);
+    }
+    results.iter().map(|&(start, end)| end - start + 1).sum()
 }
 
 // idea to make it scalable: store intervals in results instead of individiual numbers
