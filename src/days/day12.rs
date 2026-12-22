@@ -584,8 +584,7 @@ pub fn shortest_path_recursive(
                             (r_pos.0 + 1) * child_room_len,
                             (r_pos.1) * child_room_len + bottompos, // one to the left of current room's left exit
                         ));
-                        distances[r_pos.0 + 1][r_pos.1][side(Direction::Top)] =
-                            here + distance + 1;
+                        distances[r_pos.0 + 1][r_pos.1][side(Direction::Top)] = here + distance + 1;
                     }
                 }
             }
@@ -814,10 +813,10 @@ pub fn part1(input: &str) -> usize {
                 .map(|line| line.as_bytes())
                 .collect::<Vec<&[u8]>>();
             let m_path_lengths = path_lengths_single_room_mundane(&m);
-            println!(
-                "Rooms with name {} and m_path_lengths {:?}",
-                name as char, m_path_lengths
-            );
+            // println!(
+            //     "Rooms with name {} and m_path_lengths {:?}",
+            //     name as char, m_path_lengths
+            // );
             Room {
                 name,
                 r,
@@ -859,9 +858,6 @@ pub fn part1(input: &str) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-pub fn part2(input: &str) -> i64 {
-    input
-        .lines()
-        .map(|line| line.parse::<i64>().unwrap_or(0) * 2)
-        .sum()
+pub fn part2(_input: &str) -> i64 {
+    0 // part 2 doesn't exist on day12
 }
