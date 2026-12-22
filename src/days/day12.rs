@@ -187,6 +187,16 @@ pub fn path_lengths_single_room_mundane(
     )
 }
 
+// index of an entry side into the per-side distance arrays
+fn side(d: Direction) -> usize {
+    match d {
+        Direction::Left => 0,
+        Direction::Top => 1,
+        Direction::Right => 2,
+        Direction::Bottom => 3,
+    }
+}
+
 pub fn shortest_path_recursive(
     room: &Room,
     start: (Direction, usize, usize),
@@ -199,8 +209,9 @@ pub fn shortest_path_recursive(
     let mut points: Vec<(Direction, usize, usize)> = Vec::new();
     let mut new_points: Vec<(Direction, usize, usize)> = Vec::new();
     points.push(start);
-    let mut distances: Vec<Vec<usize>> = vec![vec![usize::MAX; dim]; dim];
-    distances[start.1 / child_room_len][start.2 / child_room_len] = 0;
+    // distance per quadrant and per entry side: distances[row][col][side(entry)]
+    let mut distances: Vec<Vec<[usize; 4]>> = vec![vec![[usize::MAX; 4]; dim]; dim];
+    distances[start.1 / child_room_len][start.2 / child_room_len][side(start.0)] = 0;
     let r_pos_end = (end.1 / child_room_len, end.2 / child_room_len);
     let p_in_end = (end.1 % child_room_len, end.2 % child_room_len);
     let mut result = usize::MAX;
@@ -209,6 +220,8 @@ pub fn shortest_path_recursive(
             let r_pos = (p.1 / child_room_len, p.2 / child_room_len);
             let current_room = &all_rooms[room_by_name[room.r[r_pos.0][r_pos.1] as usize]];
             let p_in_room = (p.1 % child_room_len, p.2 % child_room_len);
+            // arrival distance of this point (its own entry side, not the quadrant's best)
+            let here = distances[r_pos.0][r_pos.1][side(p.0)];
             if r_pos == r_pos_end {
                 // we are in the target quadrant
                 // check if within target quadrant we have a connection from its p to end
@@ -221,84 +234,84 @@ pub fn shortest_path_recursive(
                     (Direction::Left, Direction::Top) => {
                         for path in &current_room.m_path_lengths.0 {
                             if path.0 == p_in_room.0 && path.1 == p_in_end.1 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                                result = result.min(here + path.2);
                             }
                         }
                     }
                     (Direction::Top, Direction::Left) => {
                         for path in &current_room.m_path_lengths.0 {
                             if path.0 == p_in_end.1 && path.1 == p_in_room.0 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                                result = result.min(here + path.2);
                             }
                         }
                     }
                     (Direction::Left, Direction::Right) => {
                         for path in &current_room.m_path_lengths.1 {
                             if path.0 == p_in_room.0 && path.1 == p_in_end.0 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                                result = result.min(here + path.2);
                             }
                         }
                     }
                     (Direction::Right, Direction::Left) => {
                         for path in &current_room.m_path_lengths.1 {
                             if path.0 == p_in_end.1 && path.1 == p_in_room.0 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                                result = result.min(here + path.2);
                             }
                         }
                     }
                     (Direction::Left, Direction::Bottom) => {
                         for path in &current_room.m_path_lengths.2 {
                             if path.0 == p_in_room.0 && path.1 == p_in_end.1 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                                result = result.min(here + path.2);
                             }
                         }
                     }
                     (Direction::Bottom, Direction::Left) => {
                         for path in &current_room.m_path_lengths.2 {
                             if path.0 == p_in_end.1 && path.1 == p_in_room.0 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                                result = result.min(here + path.2);
                             }
                         }
                     }
                     (Direction::Top, Direction::Right) => {
                         for path in &current_room.m_path_lengths.3 {
-                            if path.0 == p_in_room.0 && path.1 == p_in_end.0 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                            if path.0 == p_in_room.1 && path.1 == p_in_end.0 {
+                                result = result.min(here + path.2);
                             }
                         }
                     }
                     (Direction::Right, Direction::Top) => {
                         for path in &current_room.m_path_lengths.3 {
                             if path.0 == p_in_end.1 && path.1 == p_in_room.0 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                                result = result.min(here + path.2);
                             }
                         }
                     }
                     (Direction::Top, Direction::Bottom) => {
                         for path in &current_room.m_path_lengths.4 {
                             if path.0 == p_in_room.1 && path.1 == p_in_end.1 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                                result = result.min(here + path.2);
                             }
                         }
                     }
                     (Direction::Bottom, Direction::Top) => {
                         for path in &current_room.m_path_lengths.4 {
-                            if path.0 == p_in_end.1 && path.1 == p_in_room.0 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                            if path.0 == p_in_end.1 && path.1 == p_in_room.1 {
+                                result = result.min(here + path.2);
                             }
                         }
                     }
                     (Direction::Bottom, Direction::Right) => {
                         for path in &current_room.m_path_lengths.5 {
                             if path.0 == p_in_room.1 && path.1 == p_in_end.0 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                                result = result.min(here + path.2);
                             }
                         }
                     }
                     (Direction::Right, Direction::Bottom) => {
                         for path in &current_room.m_path_lengths.5 {
                             if path.0 == p_in_end.1 && path.1 == p_in_room.0 {
-                                result = result.min(distances[r_pos.0][r_pos.1] + path.2);
+                                result = result.min(here + path.2);
                             }
                         }
                     }
@@ -306,12 +319,12 @@ pub fn shortest_path_recursive(
                         panic!("not expected");
                     }
                 }
-                if result != usize::MAX {
-                    println!(
-                        "We found a path from {:?} to {:?} with length {}",
-                        start, end, result
-                    );
-                }
+                // if result != usize::MAX {
+                //     println!(
+                //         "We found a path from {:?} to {:?} with length {}",
+                //         start, end, result
+                //     );
+                // }
             }
 
             // LT, LR, LB, TR, TB, BR
@@ -365,8 +378,8 @@ pub fn shortest_path_recursive(
                         )
                         .next()
                         .is_some()
-                        && distances[r_pos.0][r_pos.1] + distance + 1
-                            < distances[r_pos.0][r_pos.1 - 1]
+                        && here + distance + 1
+                            < distances[r_pos.0][r_pos.1 - 1][side(Direction::Right)]
                     {
                         // set distances if smaller than current distance
                         // add next_room to new_points
@@ -375,8 +388,8 @@ pub fn shortest_path_recursive(
                             r_pos.0 * child_room_len + leftpos,
                             (r_pos.1 - 1) * child_room_len + child_room_len - 1, // one to the left of current room's left exit
                         ));
-                        distances[r_pos.0][r_pos.1 - 1] =
-                            distances[r_pos.0][r_pos.1] + distance + 1;
+                        distances[r_pos.0][r_pos.1 - 1][side(Direction::Right)] =
+                            here + distance + 1;
                     }
                 }
                 // search L p_in_room.0 in next_room.m_path_lengths R
@@ -431,8 +444,8 @@ pub fn shortest_path_recursive(
                         )
                         .next()
                         .is_some()
-                        && distances[r_pos.0][r_pos.1] + distance + 1
-                            < distances[r_pos.0 - 1][r_pos.1]
+                        && here + distance + 1
+                            < distances[r_pos.0 - 1][r_pos.1][side(Direction::Bottom)]
                     {
                         // set distances if smaller than current distance
                         // add next_room to new_points
@@ -441,8 +454,8 @@ pub fn shortest_path_recursive(
                             (r_pos.0 - 1) * child_room_len + child_room_len - 1,
                             (r_pos.1) * child_room_len + toppos, // one to the left of current room's left exit
                         ));
-                        distances[r_pos.0 - 1][r_pos.1] =
-                            distances[r_pos.0][r_pos.1] + distance + 1;
+                        distances[r_pos.0 - 1][r_pos.1][side(Direction::Bottom)] =
+                            here + distance + 1;
                     }
                 }
             }
@@ -496,8 +509,8 @@ pub fn shortest_path_recursive(
                         )
                         .next()
                         .is_some()
-                        && distances[r_pos.0][r_pos.1] + distance + 1
-                            < distances[r_pos.0][r_pos.1 + 1]
+                        && here + distance + 1
+                            < distances[r_pos.0][r_pos.1 + 1][side(Direction::Left)]
                     {
                         // set distances if smaller than current distance
                         // add next_room to new_points
@@ -506,8 +519,8 @@ pub fn shortest_path_recursive(
                             r_pos.0 * child_room_len + rightpos,
                             (r_pos.1 + 1) * child_room_len, // one to the right of current room's right exit
                         ));
-                        distances[r_pos.0][r_pos.1 + 1] =
-                            distances[r_pos.0][r_pos.1] + distance + 1;
+                        distances[r_pos.0][r_pos.1 + 1][side(Direction::Left)] =
+                            here + distance + 1;
                     }
                 }
             }
@@ -561,8 +574,8 @@ pub fn shortest_path_recursive(
                         )
                         .next()
                         .is_some()
-                        && distances[r_pos.0][r_pos.1] + distance + 1
-                            < distances[r_pos.0 + 1][r_pos.1]
+                        && here + distance + 1
+                            < distances[r_pos.0 + 1][r_pos.1][side(Direction::Top)]
                     {
                         // set distances if smaller than current distance
                         // add next_room to new_points
@@ -571,8 +584,8 @@ pub fn shortest_path_recursive(
                             (r_pos.0 + 1) * child_room_len,
                             (r_pos.1) * child_room_len + bottompos, // one to the left of current room's left exit
                         ));
-                        distances[r_pos.0 + 1][r_pos.1] =
-                            distances[r_pos.0][r_pos.1] + distance + 1;
+                        distances[r_pos.0 + 1][r_pos.1][side(Direction::Top)] =
+                            here + distance + 1;
                     }
                 }
             }
@@ -767,23 +780,23 @@ pub fn path_lengths_single_room_recursive(
             }
         }
     }
-    //LT, LR, LB, TR, TB, BR
-    println!(
-        "Room {} has shortest paths  LT {}, LR {}, LB {}, TR {}, TB {}, BR {}",
-        room.name as char,
-        lt.len(),
-        lr.len(),
-        lb.len(),
-        tr.len(),
-        tb.len(),
-        br.len()
-    );
+    // //LT, LR, LB, TR, TB, BR
+    // println!(
+    //     "Room {} has shortest paths  LT {}, LR {}, LB {}, TR {}, TB {}, BR {}",
+    //     room.name as char,
+    //     lt.len(),
+    //     lr.len(),
+    //     lb.len(),
+    //     tr.len(),
+    //     tb.len(),
+    //     br.len()
+    // );
 
     (lt, lr, lb, tr, tb, br)
 }
 
 pub fn part1(input: &str) -> usize {
-    let rooms = input
+    let mut rooms = input
         .split("\n\n\n")
         .map(|roomstr| {
             let mut parts = roomstr.split("\n\n");
@@ -817,11 +830,33 @@ pub fn part1(input: &str) -> usize {
         room_by_name[room.name as usize] = index;
     }
     let dim = rooms[0].r[0].len();
-    for room in rooms.iter() {
-        path_lengths_single_room_recursive(room, &room_by_name, &rooms, dim);
+    // side length of a child room's coordinate space; mundane rooms are dim wide
+    let mut child_room_len = dim;
+    // pass 1 = 0 expansions (25 cells wide), so 8 expansions need 9 passes
+    for _ in 0..9 {
+        // compute the whole level before writing back, so no room sees a half-updated level
+        let next_level: Vec<_> = rooms
+            .iter()
+            .map(|room| {
+                path_lengths_single_room_recursive(room, &room_by_name, &rooms, child_room_len)
+            })
+            .collect();
+        for (room, lengths) in rooms.iter_mut().zip(next_level) {
+            room.m_path_lengths = lengths;
+        }
+        child_room_len *= dim;
     }
 
-    0
+    let t = rooms
+        .iter()
+        .find(|room| room.name == b'T')
+        .expect("room T not found");
+    t.m_path_lengths
+        .1
+        .iter()
+        .map(|&(_, _, d)| d)
+        .min()
+        .unwrap_or(usize::MAX)
 }
 
 pub fn part2(input: &str) -> i64 {
