@@ -157,6 +157,7 @@ cat << 'EOF' >> .gitignore
 
 # Echte AoC-Inputs niemals ins Git hochladen
 /inputs/day*.txt
+!/inputs/day*_example.txt
 EOF
 
 # 7. Änderungen committen
